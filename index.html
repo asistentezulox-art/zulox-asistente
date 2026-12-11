@@ -126,6 +126,14 @@
         Artículos
       </button>
 
+      <button id="btn-remitos" type="button" class="btn-secundario btn-agenda">
+        Remitos
+      </button>
+
+      <button id="btn-elaboracion" type="button" class="btn-secundario btn-agenda">
+        Costos de elaboración
+      </button>
+
       <form id="form-manual" class="formulario-manual">
         <label class="oculto" for="entrada-manual">Escribir en lugar de hablar</label>
         <input id="entrada-manual" type="text" autocomplete="off" maxlength="500"
@@ -306,6 +314,7 @@
         <button type="button" class="btn-filtro" data-rango="hoy">Hoy</button>
         <button type="button" class="btn-filtro" data-rango="semana">Semana</button>
         <button type="button" class="btn-filtro activo" data-rango="mes">Mes</button>
+        <button type="button" class="btn-filtro" data-rango="trimestre">Trimestre</button>
         <button type="button" class="btn-filtro" data-rango="anio">Año</button>
       </div>
 
@@ -347,8 +356,85 @@
       <h2 class="economia-subtitulo">Trabajos</h2>
       <div id="economia-trabajos" class="economia-lista" aria-live="polite"></div>
 
+      <h2 class="economia-subtitulo">Remitos del período</h2>
+      <div id="economia-remitos-totales" class="economia-totales" aria-live="polite"></div>
+      <div id="economia-remitos" class="economia-lista" aria-live="polite"></div>
+
       <h2 class="economia-subtitulo">Movimientos del período</h2>
       <div id="economia-movimientos" class="economia-lista" aria-live="polite"></div>
+    </section>
+
+    <section id="pantalla-remitos" class="pantalla oculto">
+      <div class="agenda-cabecera">
+        <div>
+          <h1>Remitos</h1>
+          <p id="remitos-titulo" class="agenda-titulo">Entregas y recepciones</p>
+        </div>
+        <button id="btn-remitos-volver" type="button" class="btn-texto">Volver</button>
+      </div>
+
+      <div class="presupuestos-filtros" role="group" aria-label="Tipo de remito">
+        <button type="button" class="btn-filtro activo" data-remito-tipo="TODOS">Todos</button>
+        <button type="button" class="btn-filtro" data-remito-tipo="ENTREGA_CLIENTE">Entregas</button>
+        <button type="button" class="btn-filtro" data-remito-tipo="RECEPCION_PROVEEDOR">Recepciones</button>
+      </div>
+
+      <div class="presupuestos-filtros" role="group" aria-label="Estado del remito">
+        <button type="button" class="btn-filtro activo" data-remito-estado="TODOS">Todos</button>
+        <button type="button" class="btn-filtro" data-remito-estado="PENDIENTE">Pendientes</button>
+        <button type="button" class="btn-filtro" data-remito-estado="COBRADO">Cobrados</button>
+        <button type="button" class="btn-filtro" data-remito-estado="PAGADO">Pagados</button>
+        <button type="button" class="btn-filtro" data-remito-estado="ANULADO">Anulados</button>
+      </div>
+
+      <form id="form-buscar-remito" class="formulario-manual">
+        <label class="oculto" for="buscar-remito">Buscar remito</label>
+        <input id="buscar-remito" type="search" autocomplete="off" maxlength="100"
+               placeholder="Buscar por cliente, proveedor, número o dirección">
+        <button type="submit" class="btn-enviar" aria-label="Buscar remito">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 1-4.5 10l-3.2 3.2 1.4 1.4L6.9 15.4A6 6 0 0 1 10 4Zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
+        </button>
+      </form>
+
+      <div class="directorio-acciones">
+        <button id="btn-nuevo-remito" type="button" class="btn-principal">Nuevo remito</button>
+      </div>
+
+      <p id="remitos-mensaje" class="mensaje-config" role="status"></p>
+      <div id="remitos-lista" class="agenda-lista" aria-live="polite"></div>
+    </section>
+
+    <section id="pantalla-elaboracion" class="pantalla oculto">
+      <div class="agenda-cabecera">
+        <div>
+          <h1>Costos de elaboración</h1>
+          <p id="elaboracion-titulo" class="agenda-titulo">Productos elaborados</p>
+        </div>
+        <button id="btn-elaboracion-volver" type="button" class="btn-texto">Volver</button>
+      </div>
+
+      <div class="presupuestos-filtros" role="group" aria-label="Estado del cálculo">
+        <button type="button" class="btn-filtro activo" data-elaboracion-estado="TODOS">Todos</button>
+        <button type="button" class="btn-filtro" data-elaboracion-estado="CALCULADO">Calculados</button>
+        <button type="button" class="btn-filtro" data-elaboracion-estado="APLICADO">Aplicados</button>
+        <button type="button" class="btn-filtro" data-elaboracion-estado="ANULADO">Anulados</button>
+      </div>
+
+      <form id="form-buscar-elaboracion" class="formulario-manual">
+        <label class="oculto" for="buscar-elaboracion">Buscar cálculo</label>
+        <input id="buscar-elaboracion" type="search" autocomplete="off" maxlength="100"
+               placeholder="Buscar por producto o número">
+        <button type="submit" class="btn-enviar" aria-label="Buscar cálculo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 1-4.5 10l-3.2 3.2 1.4 1.4L6.9 15.4A6 6 0 0 1 10 4Zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg>
+        </button>
+      </form>
+
+      <div class="directorio-acciones">
+        <button id="btn-nuevo-elaboracion" type="button" class="btn-principal">Nuevo cálculo</button>
+      </div>
+
+      <p id="elaboracion-mensaje" class="mensaje-config" role="status"></p>
+      <div id="elaboracion-lista" class="agenda-lista" aria-live="polite"></div>
     </section>
   </main>
 
@@ -536,6 +622,8 @@
             <option value="UN">UN</option>
             <option value="M">M</option>
             <option value="M2">M2</option>
+            <option value="KG">KG</option>
+            <option value="LT">LT</option>
             <option value="HORA">HORA</option>
             <option value="GLOBAL">GLOBAL</option>
           </select>
@@ -578,6 +666,8 @@
             <option value="UN">UN</option>
             <option value="M">M</option>
             <option value="M2">M2</option>
+            <option value="KG">KG</option>
+            <option value="LT">LT</option>
             <option value="HORA">HORA</option>
             <option value="GLOBAL">GLOBAL</option>
           </select>
@@ -754,6 +844,213 @@
     </form>
   </dialog>
 
+  <dialog id="dialogo-remito" class="dialogo">
+    <form id="form-remito" class="formulario">
+      <h2 id="remito-form-titulo">Nuevo remito</h2>
+      <p id="remito-form-contexto" class="ayuda"></p>
+
+      <label for="remito-tipo">Tipo</label>
+      <select id="remito-tipo">
+        <option value="ENTREGA_CLIENTE">Entrega a cliente</option>
+        <option value="RECEPCION_PROVEEDOR">Recepción de proveedor</option>
+      </select>
+
+      <div id="remito-campo-cliente">
+        <label for="remito-cliente">Cliente</label>
+        <select id="remito-cliente" required></select>
+      </div>
+
+      <div id="remito-campo-proveedor" class="oculto">
+        <label for="remito-proveedor">Proveedor</label>
+        <select id="remito-proveedor"></select>
+      </div>
+
+      <div class="form-doble">
+        <div>
+          <label for="remito-fecha">Fecha</label>
+          <input id="remito-fecha" type="date" required>
+        </div>
+        <div>
+          <label for="remito-estado">Estado inicial</label>
+          <select id="remito-estado">
+            <option value="PENDIENTE">Pendiente</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="remito-direccion">Dirección</label>
+      <input id="remito-direccion" type="text" maxlength="200" autocomplete="off">
+      <label for="remito-contacto">Contacto</label>
+      <input id="remito-contacto" type="text" maxlength="120" autocomplete="off">
+
+      <div class="items-presupuesto-campo">
+        <div class="items-presupuesto-cabecera">
+          <span class="items-presupuesto-titulo">Items del remito</span>
+          <button id="btn-remito-agregar-item" type="button" class="btn-secundario">Agregar ítem</button>
+        </div>
+        <div id="remito-items-lista" class="items-presupuesto-lista"></div>
+        <p id="remito-items-total" class="items-presupuesto-total">Total: $0,00</p>
+      </div>
+
+      <label for="remito-observaciones">Observaciones</label>
+      <textarea id="remito-observaciones" maxlength="500" rows="2"></textarea>
+
+      <p id="remito-form-mensaje" class="mensaje-error" role="alert"></p>
+      <div class="acciones-formulario">
+        <button id="btn-remito-guardar" type="submit" class="btn-principal">Guardar remito</button>
+        <button id="btn-remito-pdf" type="button" class="btn-secundario oculto">PDF / Imprimir</button>
+        <button id="btn-remito-cobrar" type="button" class="btn-secundario oculto">Marcar cobrado</button>
+        <button id="btn-remito-pagar" type="button" class="btn-secundario oculto">Marcar pagado</button>
+        <button id="btn-remito-anular" type="button" class="btn-peligro oculto">Anular</button>
+        <button id="btn-remito-cancelar" type="button" class="btn-secundario">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-remito-item" class="dialogo">
+    <form id="form-remito-item" class="formulario">
+      <h2 id="remito-item-titulo">Agregar ítem</h2>
+      <label for="remito-item-articulo">Artículo (opcional)</label>
+      <select id="remito-item-articulo">
+        <option value="">Sin artículo vinculado</option>
+      </select>
+      <label for="remito-item-descripcion">Descripción</label>
+      <input id="remito-item-descripcion" type="text" maxlength="300" required autocomplete="off">
+      <div class="form-tres">
+        <div>
+          <label for="remito-item-cantidad">Cantidad</label>
+          <input id="remito-item-cantidad" type="number" min="0.001" step="0.001" required>
+        </div>
+        <div>
+          <label for="remito-item-unidad">Unidad</label>
+          <select id="remito-item-unidad">
+            <option value="UN">UN</option>
+            <option value="M">M</option>
+            <option value="M2">M2</option>
+            <option value="KG">KG</option>
+            <option value="LT">LT</option>
+            <option value="HORA">HORA</option>
+            <option value="GLOBAL">GLOBAL</option>
+          </select>
+        </div>
+        <div>
+          <label for="remito-item-precio">Precio unitario</label>
+          <input id="remito-item-precio" type="number" min="0" step="0.01" required>
+        </div>
+      </div>
+      <p id="remito-item-subtotal" class="item-subtotal-vista">Subtotal: $0,00</p>
+      <p id="remito-item-mensaje" class="mensaje-error" role="alert"></p>
+      <div class="acciones-formulario">
+        <button id="btn-remito-item-guardar" type="submit" class="btn-principal">Guardar ítem</button>
+        <button id="btn-remito-item-cancelar" type="button" class="btn-secundario">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-elaboracion" class="dialogo">
+    <form id="form-elaboracion" class="formulario">
+      <h2 id="elaboracion-form-titulo">Nuevo cálculo</h2>
+      <p id="elaboracion-form-contexto" class="ayuda"></p>
+
+      <label for="elaboracion-articulo">Producto existente (opcional)</label>
+      <select id="elaboracion-articulo">
+        <option value="">Crear producto nuevo al aplicar</option>
+      </select>
+      <label for="elaboracion-nombre">Nombre del producto</label>
+      <input id="elaboracion-nombre" type="text" maxlength="200" required autocomplete="off">
+
+      <div class="form-tres">
+        <div>
+          <label for="elaboracion-unidad">Unidad del producto</label>
+          <select id="elaboracion-unidad">
+            <option value="UN">UN</option>
+            <option value="M">M</option>
+            <option value="M2">M2</option>
+            <option value="KG">KG</option>
+            <option value="LT">LT</option>
+            <option value="HORA">HORA</option>
+            <option value="GLOBAL">GLOBAL</option>
+          </select>
+        </div>
+        <div>
+          <label for="elaboracion-cantidad">Cantidad producida</label>
+          <input id="elaboracion-cantidad" type="number" min="0.001" step="0.001" required>
+        </div>
+        <div>
+          <label for="elaboracion-fecha">Fecha</label>
+          <input id="elaboracion-fecha" type="date" required>
+        </div>
+      </div>
+
+      <div class="items-presupuesto-campo">
+        <div class="items-presupuesto-cabecera">
+          <span class="items-presupuesto-titulo">Costos del cálculo</span>
+          <button id="btn-elaboracion-agregar-item" type="button" class="btn-secundario">Agregar costo</button>
+        </div>
+        <div id="elaboracion-items-lista" class="items-presupuesto-lista"></div>
+        <p id="elaboracion-items-total" class="items-presupuesto-total">Total: $0,00</p>
+        <p id="elaboracion-costo-unitario" class="item-subtotal-vista">Costo por unidad: $0,00</p>
+      </div>
+
+      <label for="elaboracion-observaciones">Observaciones</label>
+      <textarea id="elaboracion-observaciones" maxlength="500" rows="2"></textarea>
+
+      <p id="elaboracion-form-mensaje" class="mensaje-error" role="alert"></p>
+      <div class="acciones-formulario">
+        <button id="btn-elaboracion-guardar" type="submit" class="btn-principal">Guardar cálculo</button>
+        <button id="btn-elaboracion-aplicar" type="button" class="btn-secundario oculto">Aplicar al artículo</button>
+        <button id="btn-elaboracion-anular" type="button" class="btn-peligro oculto">Anular</button>
+        <button id="btn-elaboracion-cancelar" type="button" class="btn-secundario">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-elaboracion-item" class="dialogo">
+    <form id="form-elaboracion-item" class="formulario">
+      <h2 id="elaboracion-item-titulo">Agregar costo</h2>
+      <label for="elaboracion-item-tipo">Tipo</label>
+      <select id="elaboracion-item-tipo">
+        <option value="MATERIAL">Material</option>
+        <option value="MANO_DE_OBRA">Mano de obra</option>
+        <option value="COSTO_INDIRECTO">Costo indirecto</option>
+      </select>
+      <label for="elaboracion-item-articulo">Artículo (para materiales)</label>
+      <select id="elaboracion-item-articulo">
+        <option value="">Sin artículo vinculado</option>
+      </select>
+      <label for="elaboracion-item-descripcion">Descripción</label>
+      <input id="elaboracion-item-descripcion" type="text" maxlength="300" required autocomplete="off">
+      <div class="form-tres">
+        <div>
+          <label for="elaboracion-item-cantidad">Cantidad</label>
+          <input id="elaboracion-item-cantidad" type="number" min="0.001" step="0.001" required>
+        </div>
+        <div>
+          <label for="elaboracion-item-unidad">Unidad</label>
+          <select id="elaboracion-item-unidad">
+            <option value="UN">UN</option>
+            <option value="M">M</option>
+            <option value="M2">M2</option>
+            <option value="KG">KG</option>
+            <option value="LT">LT</option>
+            <option value="HORA">HORA</option>
+            <option value="GLOBAL">GLOBAL</option>
+          </select>
+        </div>
+        <div>
+          <label for="elaboracion-item-costo">Costo unitario</label>
+          <input id="elaboracion-item-costo" type="number" min="0" step="0.01" required>
+        </div>
+      </div>
+      <p id="elaboracion-item-subtotal" class="item-subtotal-vista">Subtotal: $0,00</p>
+      <p id="elaboracion-item-mensaje" class="mensaje-error" role="alert"></p>
+      <div class="acciones-formulario">
+        <button id="btn-elaboracion-item-guardar" type="submit" class="btn-principal">Guardar costo</button>
+        <button id="btn-elaboracion-item-cancelar" type="button" class="btn-secundario">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
   <section id="presupuesto-pdf" class="pdf-overlay oculto" aria-hidden="true">
     <div class="pdf-barra">
       <div class="pdf-barra-texto">
@@ -770,7 +1067,7 @@
 
   <footer class="pie">
     <span>ZULOX_ASISTENTE</span>
-    <span id="version-pie">v1.2.2</span>
+    <span id="version-pie">v1.3.0</span>
   </footer>
 
   <script src="vendor/zxing/zxing-browser.min.js"></script>

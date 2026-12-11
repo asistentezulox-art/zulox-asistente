@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.2.2';
+  const VERSION = '1.3.0';
   const CLAVE_API = 'zulox.api';
   const CLAVE_TOKEN = 'zulox.token';
   const CLAVE_USUARIO = 'zulox.usuario';
@@ -100,7 +100,30 @@
     economiaSolicitud: 0,
     cobroIdempotencia: '',
     proveedoresFormulario: [],
-    proveedoresFormularioCargados: false
+    proveedoresFormularioCargados: false,
+    remitosTipo: 'TODOS',
+    remitosEstado: 'TODOS',
+    remitosItems: [],
+    remitosCargando: false,
+    remitoActual: null,
+    remitoForm: null,
+    remitoItemsNuevos: [],
+    remitoItemEditando: null,
+    remitoGuardando: false,
+    remitoIdempotencia: '',
+    remitoClientes: [],
+    remitoProveedores: [],
+    articulosFormulario: [],
+    articulosFormularioCargados: false,
+    elaboracionEstado: 'TODOS',
+    elaboracionItems: [],
+    elaboracionCargando: false,
+    elaboracionActual: null,
+    elaboracionForm: null,
+    elaboracionItemsNuevos: [],
+    elaboracionItemEditando: null,
+    elaboracionGuardando: false,
+    elaboracionIdempotencia: ''
   };
 
   const $ = function (id) { return document.getElementById(id); };
@@ -115,7 +138,9 @@
     presupuestos: $('pantalla-presupuestos'),
     articulos: $('pantalla-articulos'),
     trabajos: $('pantalla-trabajos'),
-    economia: $('pantalla-economia')
+    economia: $('pantalla-economia'),
+    remitos: $('pantalla-remitos'),
+    elaboracion: $('pantalla-elaboracion')
   };
 
   function iniciar() {
@@ -265,6 +290,8 @@
       });
     });
 
+    conectarEventosRemitosElaboracion_();
+
     window.addEventListener('online', actualizarConexion);
     window.addEventListener('offline', actualizarConexion);
 
@@ -279,7 +306,8 @@
     });
     const enPrincipal = nombre === 'principal' || nombre === 'agenda' ||
       nombre === 'directorio' || nombre === 'presupuestos' ||
-      nombre === 'articulos' || nombre === 'trabajos' || nombre === 'economia';
+      nombre === 'articulos' || nombre === 'trabajos' || nombre === 'economia' ||
+      nombre === 'remitos' || nombre === 'elaboracion';
     $('btn-salir').classList.toggle('oculto', !enPrincipal);
     $('btn-config').classList.toggle('oculto', nombre === 'config');
     window.scrollTo(0, 0);
@@ -2581,6 +2609,7 @@
 
       estado.articuloEditando = null;
       estado.articuloCallback = null;
+      estado.articulosFormularioCargados = false;
       ocultarDialogo_('dialogo-articulo');
       if (pantallas.articulos && !pantallas.articulos.classList.contains('oculto')) {
         await cargarArticulos();
@@ -2616,6 +2645,7 @@
         material_id: articulo.material_id,
         motivo: 'Anulado desde la pantalla'
       });
+      estado.articulosFormularioCargados = false;
       cerrarFormularioArticulo();
       await cargarArticulos();
       $('articulos-mensaje').textContent = 'Artículo anulado.';
@@ -2635,6 +2665,7 @@
 
     try {
       await api('articulo.reactivar', { material_id: articulo.material_id });
+      estado.articulosFormularioCargados = false;
       cerrarFormularioArticulo();
       await cargarArticulos();
       $('articulos-mensaje').textContent = 'Artículo reactivado.';
@@ -5410,6 +5441,7 @@
     renderizarTotalesEconomia_(totales);
     renderizarClientesEconomia_((datos && datos.clientes) || []);
     renderizarTrabajosEconomia_(trabajos);
+    renderizarRemitosEconomia_((datos && datos.remitos) || null);
     renderizarMovimientosEconomia_((datos && datos.movimientos) || []);
     poblarTrabajosCobro_(trabajos);
   }
@@ -5528,13 +5560,16 @@
   function renderizarMovimientosEconomia_(movimientos) {
     const lista = $('economia-movimientos');
     lista.innerHTML = '';
+    const visibles = (movimientos || []).filter(function (movimiento) {
+      return !movimiento.es_remito;
+    });
 
-    if (!movimientos.length) {
+    if (!visibles.length) {
       lista.appendChild(textoVacioEconomia_('No hay movimientos en el período.'));
       return;
     }
 
-    movimientos.forEach(function (movimiento) {
+    visibles.forEach(function (movimiento) {
       const tarjeta = document.createElement('article');
       tarjeta.className = 'economia-item economia-movimiento';
 
@@ -6202,6 +6237,1309 @@
     }
     const aleatorio = Math.random().toString(36).slice(2) + Date.now().toString(36);
     return aleatorio.slice(0, 32);
+  }
+
+  function conectarEventosRemitosElaboracion_() {
+    $('btn-remitos').addEventListener('click', function () { abrirRemitos(); });
+    $('btn-remitos-volver').addEventListener('click', function () { irA('principal'); });
+    $('form-buscar-remito').addEventListener('submit', function (evento) {
+      evento.preventDefault();
+      cargarRemitos();
+    });
+    $('btn-nuevo-remito').addEventListener('click', function () { abrirFormularioRemito(); });
+    $('form-remito').addEventListener('submit', guardarRemito);
+    $('btn-remito-cancelar').addEventListener('click', cerrarFormularioRemito);
+    $('btn-remito-agregar-item').addEventListener('click', function () { abrirFormularioRemitoItem(); });
+    $('form-remito-item').addEventListener('submit', guardarItemRemito);
+    $('btn-remito-item-cancelar').addEventListener('click', function () {
+      ocultarDialogo_('dialogo-remito-item');
+    });
+    $('remito-tipo').addEventListener('change', function () { aplicarTipoRemitoFormulario(false); });
+    $('remito-cliente').addEventListener('change', completarDatosClienteRemito_);
+    $('remito-proveedor').addEventListener('change', completarDatosProveedorRemito_);
+    $('remito-item-articulo').addEventListener('change', completarArticuloItemRemito_);
+    $('remito-item-cantidad').addEventListener('input', actualizarSubtotalRemitoItem);
+    $('remito-item-precio').addEventListener('input', actualizarSubtotalRemitoItem);
+    $('btn-remito-pdf').addEventListener('click', prepararRemitoPdfFormulario);
+    $('btn-remito-cobrar').addEventListener('click', function () {
+      cambiarEstadoRemitoFormulario('COBRADO');
+    });
+    $('btn-remito-pagar').addEventListener('click', function () {
+      cambiarEstadoRemitoFormulario('PAGADO');
+    });
+    $('btn-remito-anular').addEventListener('click', anularRemitoFormulario);
+    document.querySelectorAll('[data-remito-tipo]').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        estado.remitosTipo = boton.getAttribute('data-remito-tipo') || 'TODOS';
+        actualizarFiltrosRemitos_();
+        cargarRemitos();
+      });
+    });
+    document.querySelectorAll('[data-remito-estado]').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        estado.remitosEstado = boton.getAttribute('data-remito-estado') || 'TODOS';
+        actualizarFiltrosRemitos_();
+        cargarRemitos();
+      });
+    });
+
+    $('btn-elaboracion').addEventListener('click', function () { abrirElaboracion(); });
+    $('btn-elaboracion-volver').addEventListener('click', function () { irA('principal'); });
+    $('form-buscar-elaboracion').addEventListener('submit', function (evento) {
+      evento.preventDefault();
+      cargarElaboracion();
+    });
+    $('btn-nuevo-elaboracion').addEventListener('click', function () { abrirFormularioElaboracion(); });
+    $('form-elaboracion').addEventListener('submit', guardarElaboracion);
+    $('btn-elaboracion-cancelar').addEventListener('click', cerrarFormularioElaboracion);
+    $('btn-elaboracion-agregar-item').addEventListener('click', function () {
+      abrirFormularioElaboracionItem();
+    });
+    $('form-elaboracion-item').addEventListener('submit', guardarItemElaboracion);
+    $('btn-elaboracion-item-cancelar').addEventListener('click', function () {
+      ocultarDialogo_('dialogo-elaboracion-item');
+    });
+    $('elaboracion-articulo').addEventListener('change', completarProductoElaboracion_);
+    $('elaboracion-cantidad').addEventListener('input', renderizarItemsElaboracionFormulario);
+    $('elaboracion-item-tipo').addEventListener('change', actualizarTipoItemElaboracion_);
+    $('elaboracion-item-articulo').addEventListener('change', completarArticuloItemElaboracion_);
+    $('elaboracion-item-cantidad').addEventListener('input', actualizarSubtotalElaboracionItem);
+    $('elaboracion-item-costo').addEventListener('input', actualizarSubtotalElaboracionItem);
+    $('btn-elaboracion-aplicar').addEventListener('click', aplicarElaboracionFormulario);
+    $('btn-elaboracion-anular').addEventListener('click', anularElaboracionFormulario);
+    document.querySelectorAll('[data-elaboracion-estado]').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        estado.elaboracionEstado = boton.getAttribute('data-elaboracion-estado') || 'TODOS';
+        actualizarFiltrosElaboracion_();
+        cargarElaboracion();
+      });
+    });
+  }
+
+  function esPropietario_() {
+    return String((estado.usuario && estado.usuario.rol) || '').toUpperCase() === 'PROPIETARIO';
+  }
+
+  function refrescarEconomiaSiVisible_() {
+    const pantalla = $('pantalla-economia');
+    if (pantalla && !pantalla.classList.contains('oculto')) cargarEconomia();
+  }
+
+  async function cargarArticulosFormulario_() {
+    if (estado.articulosFormularioCargados) return estado.articulosFormulario;
+    const lista = await api('articulo.buscar', { texto: '', estado: 'ACTIVO' });
+    estado.articulosFormulario = lista || [];
+    estado.articulosFormularioCargados = true;
+    return estado.articulosFormulario;
+  }
+
+  function articuloFormularioPorId_(id) {
+    return (estado.articulosFormulario || []).filter(function (articulo) {
+      return String(articulo.material_id) === String(id || '');
+    })[0] || null;
+  }
+
+  function poblarSelectArticulos_(select, valor, textoVacio) {
+    select.innerHTML = '';
+    const vacio = document.createElement('option');
+    vacio.value = '';
+    vacio.textContent = textoVacio || 'Sin articulo vinculado';
+    select.appendChild(vacio);
+    (estado.articulosFormulario || []).forEach(function (articulo) {
+      const opcion = document.createElement('option');
+      opcion.value = articulo.material_id;
+      opcion.textContent = articulo.descripcion + ' (' + (articulo.unidad || 'UN') + ')';
+      select.appendChild(opcion);
+    });
+    select.value = valor || '';
+    if (valor && select.value !== String(valor)) {
+      const extra = document.createElement('option');
+      extra.value = valor;
+      extra.textContent = 'Articulo ' + valor;
+      select.appendChild(extra);
+      select.value = valor;
+    }
+  }
+
+  function remitoTipoLegible_(tipo) {
+    return String(tipo || '').toUpperCase() === 'RECEPCION_PROVEEDOR'
+      ? 'Recepcion de proveedor'
+      : 'Entrega a cliente';
+  }
+
+  function estadoRemitoLegible_(valor) {
+    const nombres = {
+      PENDIENTE: 'Pendiente',
+      COBRADO: 'Cobrado',
+      PAGADO: 'Pagado',
+      ANULADO: 'Anulado'
+    };
+    const clave = String(valor || '').toUpperCase();
+    return nombres[clave] || clave || 'Sin estado';
+  }
+
+  function estadoRemitoClase_(valor) {
+    const clave = String(valor || '').toLowerCase();
+    if (clave === 'cobrado' || clave === 'pagado') return 'presupuesto-estado-aceptado';
+    if (clave === 'anulado') return 'presupuesto-estado-anulado';
+    return 'presupuesto-estado-pendiente';
+  }
+
+  function abrirRemitos() {
+    estado.remitosItems = [];
+    $('buscar-remito').value = '';
+    actualizarFiltrosRemitos_();
+    irA('remitos');
+    cargarRemitos();
+  }
+
+  function actualizarFiltrosRemitos_() {
+    document.querySelectorAll('[data-remito-tipo]').forEach(function (boton) {
+      boton.classList.toggle('activo',
+        (boton.getAttribute('data-remito-tipo') || 'TODOS') === estado.remitosTipo);
+    });
+    document.querySelectorAll('[data-remito-estado]').forEach(function (boton) {
+      boton.classList.toggle('activo',
+        (boton.getAttribute('data-remito-estado') || 'TODOS') === estado.remitosEstado);
+    });
+  }
+
+  async function cargarRemitos() {
+    if (estado.remitosCargando) return;
+    estado.remitosCargando = true;
+    const datos = {
+      texto: $('buscar-remito').value.trim()
+    };
+    if (estado.remitosTipo !== 'TODOS') datos.tipo = estado.remitosTipo;
+    if (estado.remitosEstado !== 'TODOS') datos.estado = estado.remitosEstado;
+    $('remitos-mensaje').textContent = 'Cargando...';
+    $('remitos-mensaje').classList.remove('ok');
+    $('remitos-lista').innerHTML = '';
+
+    try {
+      const items = await api('remito.buscar', datos);
+      estado.remitosItems = items || [];
+      renderizarRemitos_(estado.remitosItems);
+    } catch (error) {
+      $('remitos-mensaje').textContent = error.message;
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+    } finally {
+      estado.remitosCargando = false;
+    }
+  }
+
+  function renderizarRemitos_(items) {
+    const lista = $('remitos-lista');
+    lista.innerHTML = '';
+    if (!items.length) {
+      const vacio = document.createElement('p');
+      vacio.className = 'agenda-vacio';
+      vacio.textContent = 'No hay remitos con ese filtro.';
+      lista.appendChild(vacio);
+      $('remitos-mensaje').textContent = '';
+      return;
+    }
+    $('remitos-mensaje').textContent = items.length +
+      (items.length === 1 ? ' remito.' : ' remitos.');
+
+    items.forEach(function (remito) {
+      const tarjeta = document.createElement('button');
+      tarjeta.type = 'button';
+      tarjeta.className = 'presupuesto-item';
+      const superior = document.createElement('div');
+      superior.className = 'presupuesto-item-superior';
+      const id = document.createElement('strong');
+      id.textContent = remito.remito_id || 'Remito';
+      const estado = document.createElement('span');
+      estado.className = 'presupuesto-estado ' + estadoRemitoClase_(remito.estado);
+      estado.textContent = estadoRemitoLegible_(remito.estado);
+      superior.appendChild(id);
+      superior.appendChild(estado);
+
+      const entidad = document.createElement('span');
+      entidad.className = 'presupuesto-cliente';
+      entidad.textContent = remito.entidad_nombre || 'Sin entidad';
+      const tipo = document.createElement('span');
+      tipo.className = 'presupuesto-descripcion';
+      tipo.textContent = remitoTipoLegible_(remito.tipo);
+      const meta = document.createElement('span');
+      meta.className = 'presupuesto-meta';
+      meta.textContent = [
+        'Fecha ' + fechaCorta(remito.fecha),
+        (remito.items_count || 0) + (remito.items_count === 1 ? ' item' : ' items'),
+        remito.movimiento_id ? 'Mov. ' + remito.movimiento_id : 'Sin movimiento'
+      ].join(' - ');
+      const total = document.createElement('span');
+      total.className = 'presupuesto-total';
+      total.textContent = monedaPresupuesto_(remito.total);
+
+      tarjeta.appendChild(superior);
+      tarjeta.appendChild(entidad);
+      tarjeta.appendChild(tipo);
+      tarjeta.appendChild(meta);
+      tarjeta.appendChild(total);
+      tarjeta.addEventListener('click', function () { abrirFormularioRemito(remito); });
+      lista.appendChild(tarjeta);
+    });
+  }
+
+  async function abrirFormularioRemito(remito) {
+    let detalle = null;
+    try {
+      if (remito && remito.remito_id) {
+        detalle = await api('remito.obtener', { remito_id: remito.remito_id });
+      }
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else window.alert(error.message);
+      return;
+    }
+
+    const cab = detalle ? detalle.remito : null;
+    const edicion = !!(cab && cab.remito_id);
+    if (!edicion && !puedeEscribir()) {
+      window.alert('Tu usuario es de solo lectura.');
+      return;
+    }
+
+    await cargarArticulosFormulario_();
+    try {
+      const resultados = await Promise.all([
+        api('cliente.buscar', { texto: '' }),
+        api('proveedor.buscar', { texto: '' })
+      ]);
+      estado.remitoClientes = resultados[0] || [];
+      estado.remitoProveedores = resultados[1] || [];
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') {
+        manejarError(error);
+        return;
+      }
+      window.alert(error.message);
+      return;
+    }
+
+    estado.remitoForm = cab ? Object.assign({}, cab) : {
+      tipo: 'ENTREGA_CLIENTE',
+      fecha: fechaISO(new Date()),
+      estado: 'PENDIENTE'
+    };
+    estado.remitoItemsNuevos = detalle
+      ? (detalle.items || []).filter(function (item) {
+        return String(item.estado || 'ACTIVO').toUpperCase() !== 'ANULADO';
+      })
+      : [];
+    estado.remitoIdempotencia = edicion ? '' : nuevaClave();
+    estado.remitoGuardando = false;
+
+    $('remito-form-titulo').textContent = edicion ? 'Remito ' + cab.remito_id : 'Nuevo remito';
+    $('remito-form-contexto').textContent = edicion
+      ? remitoTipoLegible_(cab.tipo) + ' - ' + estadoRemitoLegible_(cab.estado)
+      : 'La entrega o recepcion genera un movimiento economico.';
+    $('remito-form-mensaje').textContent = '';
+    $('remito-tipo').value = cab ? cab.tipo : 'ENTREGA_CLIENTE';
+    $('remito-fecha').value = cab ? cab.fecha : fechaISO(new Date());
+    $('remito-direccion').value = cab ? (cab.direccion || '') : '';
+    $('remito-contacto').value = cab ? (cab.contacto || '') : '';
+    $('remito-observaciones').value = cab ? (cab.observaciones || '') : '';
+    $('remito-estado').innerHTML = '';
+    $('remito-estado').disabled = edicion;
+
+    poblarSelectEntidadRemito_('remito-cliente', estado.remitoClientes, cab ? cab.cliente_id : '',
+      'Seleccionar cliente');
+    poblarSelectEntidadRemito_('remito-proveedor', estado.remitoProveedores, cab ? cab.proveedor_id : '',
+      'Seleccionar proveedor');
+    aplicarTipoRemitoFormulario(true, cab ? cab.estado : 'PENDIENTE');
+
+    const editable = remitoEditable_();
+    bloquearCamposFormulario_($('form-remito'), !editable);
+    $('btn-remito-guardar').classList.toggle('oculto', !editable);
+    $('btn-remito-agregar-item').classList.toggle('oculto', !editable);
+    $('btn-remito-pdf').classList.toggle('oculto', !edicion);
+    $('btn-remito-cobrar').classList.toggle('oculto',
+      !edicion || cab.estado !== 'PENDIENTE' || cab.tipo !== 'ENTREGA_CLIENTE' || !puedeEscribir());
+    $('btn-remito-pagar').classList.toggle('oculto',
+      !edicion || cab.estado !== 'PENDIENTE' || cab.tipo !== 'RECEPCION_PROVEEDOR' || !puedeEscribir());
+    $('btn-remito-anular').classList.toggle('oculto',
+      !edicion || cab.estado === 'ANULADO' || !esPropietario_());
+    renderizarItemsRemitoFormulario();
+    mostrarDialogo_('dialogo-remito');
+  }
+
+  function poblarSelectEntidadRemito_(id, lista, valor, textoVacio) {
+    const select = $(id);
+    select.innerHTML = '';
+    const vacio = document.createElement('option');
+    vacio.value = '';
+    vacio.textContent = textoVacio;
+    select.appendChild(vacio);
+    (lista || []).forEach(function (item) {
+      const opcion = document.createElement('option');
+      opcion.value = item.cliente_id || item.proveedor_id;
+      opcion.textContent = item.nombre_completo || item.nombre_comercial ||
+        item.cliente_id || item.proveedor_id;
+      select.appendChild(opcion);
+    });
+    select.value = valor || '';
+    if (valor && select.value !== String(valor)) {
+      const extra = document.createElement('option');
+      extra.value = valor;
+      extra.textContent = valor;
+      select.appendChild(extra);
+      select.value = valor;
+    }
+  }
+
+  function aplicarTipoRemitoFormulario(inicial, estadoPreferido) {
+    const tipo = $('remito-tipo').value;
+    const cliente = tipo === 'ENTREGA_CLIENTE';
+    $('remito-campo-cliente').classList.toggle('oculto', !cliente);
+    $('remito-campo-proveedor').classList.toggle('oculto', cliente);
+    $('remito-cliente').required = cliente;
+    $('remito-proveedor').required = !cliente;
+    if (!cliente) $('remito-cliente').value = '';
+    if (cliente) $('remito-proveedor').value = '';
+
+    const estados = cliente
+      ? [['PENDIENTE', 'Pendiente'], ['COBRADO', 'Cobrado']]
+      : [['PENDIENTE', 'Pendiente'], ['PAGADO', 'Pagado']];
+    const actual = String((estadoPreferido || $('remito-estado').value || 'PENDIENTE')).toUpperCase();
+    $('remito-estado').innerHTML = '';
+    estados.forEach(function (par) {
+      const opcion = document.createElement('option');
+      opcion.value = par[0];
+      opcion.textContent = par[1];
+      $('remito-estado').appendChild(opcion);
+    });
+    const existe = estados.some(function (par) { return par[0] === actual; });
+    $('remito-estado').value = existe ? actual : 'PENDIENTE';
+    if (!inicial) {
+      $('remito-form-contexto').textContent = cliente
+        ? 'Entrega a cliente. Genera un ingreso vinculado.'
+        : 'Recepcion de proveedor. Genera un egreso vinculado.';
+      $('remito-direccion').value = '';
+      $('remito-contacto').value = '';
+      if (cliente) completarDatosClienteRemito_();
+      else completarDatosProveedorRemito_();
+    }
+  }
+
+  function completarDatosClienteRemito_() {
+    const id = $('remito-cliente').value;
+    const cliente = (estado.remitoClientes || []).filter(function (item) {
+      return String(item.cliente_id) === String(id);
+    })[0];
+    if (!cliente) return;
+    if (!$('remito-direccion').value) $('remito-direccion').value = cliente.direccion || '';
+    if (!$('remito-contacto').value) $('remito-contacto').value = cliente.telefono || '';
+  }
+
+  function completarDatosProveedorRemito_() {
+    const id = $('remito-proveedor').value;
+    const proveedor = (estado.remitoProveedores || []).filter(function (item) {
+      return String(item.proveedor_id) === String(id);
+    })[0];
+    if (!proveedor) return;
+    if (!$('remito-direccion').value) $('remito-direccion').value = proveedor.direccion || '';
+    if (!$('remito-contacto').value) {
+      $('remito-contacto').value = [proveedor.contacto, proveedor.telefono]
+        .filter(function (valor) { return !!valor; }).join(' - ');
+    }
+  }
+
+  function remitoEditable_() {
+    const cab = estado.remitoForm || {};
+    if (!puedeEscribir()) return false;
+    if (!cab.remito_id) return true;
+    return String(cab.estado || '').toUpperCase() === 'PENDIENTE';
+  }
+
+  function bloquearCamposFormulario_(form, bloquear) {
+    form.querySelectorAll('input, select, textarea').forEach(function (campo) {
+      campo.disabled = !!bloquear;
+    });
+    if (!bloquear && $('remito-estado') && estado.remitoForm && estado.remitoForm.remito_id) {
+      $('remito-estado').disabled = true;
+    }
+  }
+
+  function renderizarItemsRemitoFormulario() {
+    const lista = $('remito-items-lista');
+    lista.innerHTML = '';
+    const editable = remitoEditable_();
+    if (!estado.remitoItemsNuevos.length) {
+      const vacio = document.createElement('p');
+      vacio.className = 'ayuda';
+      vacio.textContent = 'Agrega al menos un item.';
+      lista.appendChild(vacio);
+    }
+    estado.remitoItemsNuevos.forEach(function (item, indice) {
+      const fila = document.createElement('div');
+      fila.className = 'item-presupuesto';
+      const texto = document.createElement('div');
+      texto.className = 'item-presupuesto-texto';
+      const descripcion = document.createElement('strong');
+      descripcion.textContent = item.descripcion || 'Item';
+      const detalle = document.createElement('span');
+      detalle.textContent = cantidadItem_(item.cantidad) + ' ' + (item.unidad || 'UN') +
+        ' x ' + monedaPresupuesto_(item.precio_unitario);
+      texto.appendChild(descripcion);
+      texto.appendChild(detalle);
+      const subtotal = document.createElement('strong');
+      subtotal.className = 'item-presupuesto-subtotal';
+      subtotal.textContent = monedaPresupuesto_(item.subtotal);
+      fila.appendChild(texto);
+      fila.appendChild(subtotal);
+      if (editable) {
+        const acciones = document.createElement('div');
+        acciones.className = 'item-presupuesto-acciones';
+        const editar = document.createElement('button');
+        editar.type = 'button';
+        editar.className = 'btn-texto';
+        editar.textContent = 'Editar';
+        editar.addEventListener('click', function () { abrirFormularioRemitoItem(item, indice); });
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'btn-texto';
+        quitar.textContent = 'Quitar';
+        quitar.addEventListener('click', function () {
+          estado.remitoItemsNuevos.splice(indice, 1);
+          renderizarItemsRemitoFormulario();
+        });
+        acciones.appendChild(editar);
+        acciones.appendChild(quitar);
+        fila.appendChild(acciones);
+      }
+      lista.appendChild(fila);
+    });
+    $('remito-items-total').textContent = 'Total: ' + monedaPresupuesto_(remitoTotalFormulario_());
+  }
+
+  function cantidadItem_(valor) {
+    const numero = Number(valor) || 0;
+    try {
+      return numero.toLocaleString('es-AR', { maximumFractionDigits: 3 });
+    } catch (error) {
+      return String(numero);
+    }
+  }
+
+  function remitoTotalFormulario_() {
+    return (estado.remitoItemsNuevos || []).reduce(function (total, item) {
+      return total + (Number(item.subtotal) || 0);
+    }, 0);
+  }
+
+  async function abrirFormularioRemitoItem(item, indice) {
+    await cargarArticulosFormulario_();
+    estado.remitoItemEditando = (indice === undefined || indice === null) ? null : indice;
+    const edicion = estado.remitoItemEditando !== null;
+    $('remito-item-titulo').textContent = edicion ? 'Editar item' : 'Agregar item';
+    poblarSelectArticulos_($('remito-item-articulo'), item ? item.material_id : '',
+      'Sin articulo vinculado');
+    $('remito-item-descripcion').value = item ? (item.descripcion || '') : '';
+    $('remito-item-cantidad').value = item ? item.cantidad : 1;
+    $('remito-item-unidad').value = item ? (item.unidad || 'UN') : 'UN';
+    $('remito-item-precio').value = item ? item.precio_unitario : 0;
+    $('remito-item-unidad').disabled = !!(item && item.material_id);
+    $('remito-item-mensaje').textContent = '';
+    actualizarSubtotalRemitoItem();
+    mostrarDialogo_('dialogo-remito-item');
+  }
+
+  function completarArticuloItemRemito_() {
+    const articulo = articuloFormularioPorId_($('remito-item-articulo').value);
+    if (!articulo) {
+      $('remito-item-unidad').disabled = false;
+      return;
+    }
+  $('remito-item-descripcion').value = articulo.descripcion || '';
+  $('remito-item-unidad').value = articulo.unidad || 'UN';
+  $('remito-item-unidad').disabled = true;
+  if (!(Number($('remito-item-precio').value) > 0)) {
+    const esRecepcion = $('remito-tipo').value === 'RECEPCION_PROVEEDOR';
+    $('remito-item-precio').value = esRecepcion
+      ? (articulo.precio_ultimo || 0)
+      : (articulo.precio_venta || 0);
+  }
+    actualizarSubtotalRemitoItem();
+  }
+
+  function actualizarSubtotalRemitoItem() {
+    const cantidad = Number($('remito-item-cantidad').value) || 0;
+    const precio = Number($('remito-item-precio').value) || 0;
+    $('remito-item-subtotal').textContent = 'Subtotal: ' + monedaPresupuesto_(cantidad * precio);
+  }
+
+  function guardarItemRemito(evento) {
+    evento.preventDefault();
+    const articulo = articuloFormularioPorId_($('remito-item-articulo').value);
+    const descripcion = $('remito-item-descripcion').value.trim() ||
+      (articulo ? articulo.descripcion : '');
+    const cantidad = Number($('remito-item-cantidad').value) || 0;
+    const precio = Number($('remito-item-precio').value) || 0;
+    if (!descripcion) {
+      $('remito-item-mensaje').textContent = 'Falta la descripcion del item.';
+      return;
+    }
+    if (!(cantidad > 0)) {
+      $('remito-item-mensaje').textContent = 'La cantidad debe ser mayor a cero.';
+      return;
+    }
+    if (precio < 0) {
+      $('remito-item-mensaje').textContent = 'El precio no es valido.';
+      return;
+    }
+    const item = {
+      item_id: estado.remitoItemEditando !== null
+        ? (estado.remitoItemsNuevos[estado.remitoItemEditando] || {}).item_id || ''
+        : '',
+      material_id: $('remito-item-articulo').value || '',
+      descripcion: descripcion,
+      cantidad: cantidad,
+      unidad: articulo ? articulo.unidad : ($('remito-item-unidad').value || 'UN'),
+      precio_unitario: precio,
+      subtotal: cantidad * precio
+    };
+    if (estado.remitoItemEditando !== null) {
+      estado.remitoItemsNuevos[estado.remitoItemEditando] = item;
+    } else {
+      estado.remitoItemsNuevos.push(item);
+    }
+    ocultarDialogo_('dialogo-remito-item');
+    renderizarItemsRemitoFormulario();
+  }
+
+  async function guardarRemito(evento) {
+    evento.preventDefault();
+    if (!remitoEditable_() || estado.remitoGuardando) return;
+    const tipo = $('remito-tipo').value;
+    const clienteId = tipo === 'ENTREGA_CLIENTE' ? $('remito-cliente').value : '';
+    const proveedorId = tipo === 'RECEPCION_PROVEEDOR' ? $('remito-proveedor').value : '';
+    if (tipo === 'ENTREGA_CLIENTE' && !clienteId) {
+      $('remito-form-mensaje').textContent = 'Falta el cliente.';
+      return;
+    }
+    if (tipo === 'RECEPCION_PROVEEDOR' && !proveedorId) {
+      $('remito-form-mensaje').textContent = 'Falta el proveedor.';
+      return;
+    }
+    if (!estado.remitoItemsNuevos.length) {
+      $('remito-form-mensaje').textContent = 'Agrega al menos un item.';
+      return;
+    }
+    const cab = estado.remitoForm || {};
+    const payload = {
+      remito: {
+        remito_id: cab.remito_id || '',
+        tipo: tipo,
+        fecha: $('remito-fecha').value,
+        cliente_id: clienteId,
+        proveedor_id: proveedorId,
+        direccion: $('remito-direccion').value.trim(),
+        contacto: $('remito-contacto').value.trim(),
+        observaciones: $('remito-observaciones').value.trim(),
+        estado: cab.remito_id ? cab.estado : $('remito-estado').value
+      },
+      items: estado.remitoItemsNuevos.map(function (item) {
+        return {
+          item_id: item.item_id || '',
+          material_id: item.material_id || '',
+          descripcion: item.descripcion,
+          cantidad: item.cantidad,
+          unidad: item.unidad,
+          precio_unitario: item.precio_unitario
+        };
+      })
+    };
+    if (!cab.remito_id) payload.idempotencia = estado.remitoIdempotencia;
+    estado.remitoGuardando = true;
+    $('btn-remito-guardar').disabled = true;
+    $('remito-form-mensaje').textContent = 'Guardando...';
+    try {
+      const respuesta = await api(cab.remito_id ? 'remito.actualizar' : 'remito.crear', payload);
+      estado.remitoActual = respuesta;
+      cerrarFormularioRemito();
+      cargarRemitos();
+      refrescarEconomiaSiVisible_();
+    } catch (error) {
+      $('remito-form-mensaje').textContent = error.message;
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+    } finally {
+      estado.remitoGuardando = false;
+      $('btn-remito-guardar').disabled = false;
+    }
+  }
+
+  function cerrarFormularioRemito() {
+    ocultarDialogo_('dialogo-remito');
+    estado.remitoForm = null;
+    estado.remitoItemsNuevos = [];
+    estado.remitoItemEditando = null;
+    estado.remitoGuardando = false;
+  }
+
+  async function cambiarEstadoRemitoFormulario(nuevoEstado) {
+    const cab = estado.remitoForm || {};
+    if (!cab.remito_id) return;
+    if (!puedeEscribir()) {
+      window.alert('Tu usuario es de solo lectura.');
+      return;
+    }
+    const texto = nuevoEstado === 'COBRADO'
+      ? 'Marcar este remito como cobrado?'
+      : 'Marcar este remito como pagado?';
+    if (!window.confirm(texto)) return;
+    try {
+      await api('remito.estado', { remito_id: cab.remito_id, estado: nuevoEstado });
+      cerrarFormularioRemito();
+      cargarRemitos();
+      refrescarEconomiaSiVisible_();
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else $('remito-form-mensaje').textContent = error.message;
+    }
+  }
+
+  async function anularRemitoFormulario() {
+    const cab = estado.remitoForm || {};
+    if (!cab.remito_id) return;
+    if (!esPropietario_()) {
+      window.alert('Solo el propietario puede anular remitos.');
+      return;
+    }
+    const motivo = window.prompt('Motivo de anulacion (opcional):', '');
+    if (motivo === null) return;
+    try {
+      await api('remito.anular', { remito_id: cab.remito_id, motivo: motivo });
+      cerrarFormularioRemito();
+      cargarRemitos();
+      refrescarEconomiaSiVisible_();
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else $('remito-form-mensaje').textContent = error.message;
+    }
+  }
+
+  async function prepararRemitoPdfFormulario() {
+    const cab = estado.remitoForm || {};
+    if (!cab.remito_id) return;
+    try {
+      const datos = await api('remito.obtener', { remito_id: cab.remito_id });
+      abrirRemitoPdf_(datos);
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else window.alert(error.message);
+    }
+  }
+
+  function abrirRemitoPdf_(datos) {
+    if (!datos || !datos.remito) return;
+    const remito = datos.remito;
+    const items = (datos.items || []).filter(function (item) {
+      return String(item.estado || 'ACTIVO').toUpperCase() !== 'ANULADO';
+    });
+    const documento = $('presupuesto-pdf-documento');
+    documento.innerHTML = '';
+    const titulo = remito.tipo === 'RECEPCION_PROVEEDOR'
+      ? 'REMITO DE RECEPCION'
+      : 'REMITO DE ENTREGA';
+    documento.setAttribute('data-nombre', titulo + ' ' + (remito.remito_id || '') +
+      ' - ' + (remito.entidad_nombre || 'ZULOX'));
+
+    const cabecera = crearElementoPdf_('div', 'pdf-cabecera');
+    const marca = crearElementoPdf_('div', 'pdf-marca');
+    const logo = crearElementoPdf_('img', 'pdf-logo');
+    logo.src = 'logo-zulox.jpg';
+    logo.alt = 'ZULOX - Electricidad y agua';
+    marca.appendChild(logo);
+    const datosMarca = crearElementoPdf_('div', 'pdf-marca-datos');
+    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Tel: 2617752029'));
+    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Web: www.zulox.com.ar'));
+    marca.appendChild(datosMarca);
+    const numero = crearElementoPdf_('div', 'pdf-numero');
+    numero.appendChild(crearElementoPdf_('span', null, titulo));
+    numero.appendChild(crearElementoPdf_('strong', null, remito.remito_id || ''));
+    numero.appendChild(crearElementoPdf_('small', null,
+      remito.fecha ? 'Fecha: ' + fechaCorta(remito.fecha) : ''));
+    cabecera.appendChild(marca);
+    cabecera.appendChild(numero);
+    documento.appendChild(cabecera);
+
+    const destinatario = crearElementoPdf_('div', 'pdf-destinatario');
+    destinatario.appendChild(crearElementoPdf_('span', null,
+      remito.tipo === 'RECEPCION_PROVEEDOR' ? 'Recibido de' : 'Entregado a'));
+    destinatario.appendChild(crearElementoPdf_('h1', null, remito.entidad_nombre || 'Sin entidad'));
+    const contacto = [];
+    if (remito.contacto) contacto.push('Contacto: ' + remito.contacto);
+    if (remito.direccion) contacto.push(remito.direccion);
+    if (contacto.length) destinatario.appendChild(crearElementoPdf_('p', null, contacto.join(' - ')));
+    documento.appendChild(destinatario);
+
+    const datosRemito = crearElementoPdf_('div', 'pdf-datos');
+    agregarDatoPdf_(datosRemito, 'Tipo', remitoTipoLegible_(remito.tipo));
+    agregarDatoPdf_(datosRemito, 'Estado', estadoRemitoLegible_(remito.estado));
+    agregarDatoPdf_(datosRemito, 'Fecha', fechaCorta(remito.fecha));
+    agregarDatoPdf_(datosRemito, 'Direccion', remito.direccion);
+    agregarDatoPdf_(datosRemito, 'Contacto', remito.contacto);
+    documento.appendChild(datosRemito);
+
+    const seccion = crearElementoPdf_('section', 'pdf-seccion');
+    seccion.appendChild(crearElementoPdf_('h2', null, 'Detalle del remito'));
+    const envoltura = crearElementoPdf_('div', 'pdf-tabla-envoltura');
+    const tabla = crearElementoPdf_('table', 'pdf-tabla');
+    const thead = document.createElement('thead');
+    const filaCabecera = document.createElement('tr');
+    ['Descripcion', 'Cant.', 'Unidad', 'Precio unit.', 'Subtotal'].forEach(function (texto, indice) {
+      filaCabecera.appendChild(crearElementoPdf_('th', indice ? 'num' : null, texto));
+    });
+    thead.appendChild(filaCabecera);
+    tabla.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    items.forEach(function (item) {
+      const fila = document.createElement('tr');
+      fila.appendChild(crearElementoPdf_('td', null, item.descripcion || ''));
+      fila.appendChild(crearElementoPdf_('td', 'num', cantidadItem_(item.cantidad)));
+      fila.appendChild(crearElementoPdf_('td', 'num', item.unidad || ''));
+      fila.appendChild(crearElementoPdf_('td', 'num', monedaPresupuesto_(item.precio_unitario)));
+      fila.appendChild(crearElementoPdf_('td', 'num', monedaPresupuesto_(item.subtotal)));
+      tbody.appendChild(fila);
+    });
+    tabla.appendChild(tbody);
+    envoltura.appendChild(tabla);
+    seccion.appendChild(envoltura);
+    const total = crearElementoPdf_('div', 'pdf-total');
+    total.appendChild(crearElementoPdf_('span', null, 'Total'));
+    total.appendChild(crearElementoPdf_('strong', null, monedaPresupuesto_(remito.total)));
+    seccion.appendChild(total);
+    documento.appendChild(seccion);
+
+    if (remito.observaciones) {
+      const observaciones = crearElementoPdf_('section', 'pdf-seccion');
+      observaciones.appendChild(crearElementoPdf_('h2', null, 'Observaciones'));
+      observaciones.appendChild(crearElementoPdf_('p', 'pdf-observaciones', remito.observaciones));
+      documento.appendChild(observaciones);
+    }
+
+    const firmas = crearElementoPdf_('div', 'pdf-firmas');
+    ['Entrega', 'Recibe'].forEach(function (etiqueta) {
+      const firma = crearElementoPdf_('div', 'pdf-firma');
+      firma.appendChild(crearElementoPdf_('span', null, 'Firma'));
+      firma.appendChild(crearElementoPdf_('small', null, etiqueta));
+      firmas.appendChild(firma);
+    });
+    documento.appendChild(firmas);
+
+    documento.appendChild(crearElementoPdf_('p', 'pdf-nota',
+      'Remito interno. No reemplaza factura. Valores expresados en pesos argentinos.'));
+
+    const pie = crearElementoPdf_('div', 'pdf-pie');
+    pie.appendChild(crearElementoPdf_('span', null, 'ZULOX'));
+    pie.appendChild(crearElementoPdf_('span', null, remito.remito_id || 'Remito'));
+    documento.appendChild(pie);
+
+    prepararPdfBarra_('Remito', 'Toca "Imprimir / Guardar PDF" para guardar o imprimir.');
+    const overlay = $('presupuesto-pdf');
+    overlay.classList.remove('oculto');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('pdf-abierto');
+    $('btn-presupuesto-pdf-imprimir').focus();
+  }
+
+  function abrirElaboracion(filtro) {
+    if (filtro !== undefined) {
+      estado.elaboracionEstado = String(filtro || 'TODOS').toUpperCase();
+    }
+    estado.elaboracionItems = [];
+    $('buscar-elaboracion').value = '';
+    actualizarFiltrosElaboracion_();
+    irA('elaboracion');
+    cargarElaboracion();
+  }
+
+  function actualizarFiltrosElaboracion_() {
+    document.querySelectorAll('[data-elaboracion-estado]').forEach(function (boton) {
+      boton.classList.toggle('activo',
+        (boton.getAttribute('data-elaboracion-estado') || 'TODOS') === estado.elaboracionEstado);
+    });
+  }
+
+  async function cargarElaboracion() {
+    if (estado.elaboracionCargando) return;
+    estado.elaboracionCargando = true;
+    const datos = { texto: $('buscar-elaboracion').value.trim() };
+    if (estado.elaboracionEstado !== 'TODOS') datos.estado = estado.elaboracionEstado;
+    $('elaboracion-mensaje').textContent = 'Cargando...';
+    $('elaboracion-mensaje').classList.remove('ok');
+    $('elaboracion-lista').innerHTML = '';
+    try {
+      const items = await api('elaboracion.buscar', datos);
+      estado.elaboracionItems = items || [];
+      renderizarElaboracion_(estado.elaboracionItems);
+    } catch (error) {
+      $('elaboracion-mensaje').textContent = error.message;
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+    } finally {
+      estado.elaboracionCargando = false;
+    }
+  }
+
+  function estadoElaboracionLegible_(valor) {
+    const nombres = { CALCULADO: 'Calculado', APLICADO: 'Aplicado', ANULADO: 'Anulado' };
+    const clave = String(valor || '').toUpperCase();
+    return nombres[clave] || clave;
+  }
+
+  function estadoElaboracionClase_(valor) {
+    const clave = String(valor || '').toLowerCase();
+    if (clave === 'aplicado') return 'presupuesto-estado-aceptado';
+    if (clave === 'anulado') return 'presupuesto-estado-anulado';
+    return 'presupuesto-estado-pendiente';
+  }
+
+  function renderizarElaboracion_(items) {
+    const lista = $('elaboracion-lista');
+    lista.innerHTML = '';
+    if (!items.length) {
+      const vacio = document.createElement('p');
+      vacio.className = 'agenda-vacio';
+      vacio.textContent = 'No hay calculos de elaboracion con ese filtro.';
+      lista.appendChild(vacio);
+      $('elaboracion-mensaje').textContent = '';
+      return;
+    }
+    $('elaboracion-mensaje').textContent = items.length +
+      (items.length === 1 ? ' calculo.' : ' calculos.');
+    items.forEach(function (costo) {
+      const tarjeta = document.createElement('button');
+      tarjeta.type = 'button';
+      tarjeta.className = 'presupuesto-item';
+      const superior = document.createElement('div');
+      superior.className = 'presupuesto-item-superior';
+      const id = document.createElement('strong');
+      id.textContent = costo.elaboracion_id || 'Calculo';
+      const estado = document.createElement('span');
+      estado.className = 'presupuesto-estado ' + estadoElaboracionClase_(costo.estado);
+      estado.textContent = estadoElaboracionLegible_(costo.estado);
+      superior.appendChild(id);
+      superior.appendChild(estado);
+
+      const producto = document.createElement('span');
+      producto.className = 'presupuesto-cliente';
+      producto.textContent = costo.nombre_producto || 'Sin producto';
+      const meta = document.createElement('span');
+      meta.className = 'presupuesto-meta';
+      meta.textContent = [
+        fechaCorta(costo.fecha),
+        cantidadItem_(costo.cantidad_producida) + ' ' + (costo.unidad_producto || 'UN'),
+        'Costo unit. ' + monedaPresupuesto_(costo.costo_unitario)
+      ].join(' - ');
+      const total = document.createElement('span');
+      total.className = 'presupuesto-total';
+      total.textContent = monedaPresupuesto_(costo.costo_total);
+      tarjeta.appendChild(superior);
+      tarjeta.appendChild(producto);
+      tarjeta.appendChild(meta);
+      tarjeta.appendChild(total);
+      tarjeta.addEventListener('click', function () { abrirFormularioElaboracion(costo); });
+      lista.appendChild(tarjeta);
+    });
+  }
+
+  async function abrirFormularioElaboracion(costo) {
+    let detalle = null;
+    try {
+      if (costo && costo.elaboracion_id) {
+        detalle = await api('elaboracion.obtener', { elaboracion_id: costo.elaboracion_id });
+      }
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else window.alert(error.message);
+      return;
+    }
+    const cab = detalle ? detalle.costo : null;
+    const edicion = !!(cab && cab.elaboracion_id);
+    if (!edicion && !puedeEscribir()) {
+      window.alert('Tu usuario es de solo lectura.');
+      return;
+    }
+    await cargarArticulosFormulario_();
+    estado.elaboracionForm = cab ? Object.assign({}, cab) : {
+      estado: 'CALCULADO',
+      fecha: fechaISO(new Date())
+    };
+    estado.elaboracionItemsNuevos = detalle
+      ? (detalle.items || []).filter(function (item) {
+        return String(item.estado || 'ACTIVO').toUpperCase() !== 'ANULADO';
+      })
+      : [];
+    estado.elaboracionIdempotencia = edicion ? '' : nuevaClave();
+    estado.elaboracionGuardando = false;
+
+    $('elaboracion-form-titulo').textContent = edicion
+      ? 'Calculo ' + cab.elaboracion_id
+      : 'Nuevo calculo';
+    $('elaboracion-form-contexto').textContent = edicion
+      ? estadoElaboracionLegible_(cab.estado) +
+        (cab.fecha_aplicacion ? ' - Aplicado ' + fechaHoraCorta(cab.fecha_aplicacion) : '')
+      : 'Calcula y luego aplica el costo al articulo.';
+    $('elaboracion-form-mensaje').textContent = '';
+    poblarSelectArticulos_($('elaboracion-articulo'), cab ? cab.material_id : '',
+      'Crear producto nuevo al aplicar');
+    $('elaboracion-nombre').value = cab ? (cab.nombre_producto || '') : '';
+    $('elaboracion-unidad').value = cab ? (cab.unidad_producto || 'UN') : 'UN';
+    $('elaboracion-cantidad').value = cab ? cab.cantidad_producida : 1;
+    $('elaboracion-fecha').value = cab ? cab.fecha : fechaISO(new Date());
+    $('elaboracion-observaciones').value = cab ? (cab.observaciones || '') : '';
+    const calculado = !cab || String(cab.estado || '').toUpperCase() === 'CALCULADO';
+    const bloqueado = !calculado || !puedeEscribir();
+    bloquearCamposFormulario_($('form-elaboracion'), bloqueado);
+    $('elaboracion-nombre').readOnly = bloqueado || !!(cab && cab.material_id);
+    $('elaboracion-unidad').disabled = bloqueado || !!(cab && cab.material_id);
+    $('btn-elaboracion-guardar').classList.toggle('oculto', !calculado || !puedeEscribir());
+    $('btn-elaboracion-agregar-item').classList.toggle('oculto', !calculado || !puedeEscribir());
+    $('btn-elaboracion-aplicar').classList.toggle('oculto', !edicion || !calculado || !puedeEscribir());
+    $('btn-elaboracion-anular').classList.toggle('oculto',
+      !edicion || !calculado || !esPropietario_());
+    renderizarItemsElaboracionFormulario();
+    mostrarDialogo_('dialogo-elaboracion');
+  }
+
+  function completarProductoElaboracion_() {
+    const articulo = articuloFormularioPorId_($('elaboracion-articulo').value);
+    if (!articulo) {
+      $('elaboracion-nombre').readOnly = false;
+      $('elaboracion-unidad').disabled = false;
+      if (!$('elaboracion-nombre').value) $('elaboracion-nombre').value = '';
+      return;
+    }
+    $('elaboracion-nombre').value = articulo.descripcion || '';
+    $('elaboracion-unidad').value = articulo.unidad || 'UN';
+    $('elaboracion-nombre').readOnly = true;
+    $('elaboracion-unidad').disabled = true;
+  }
+
+  function elaboracionEsEditable_() {
+    const cab = estado.elaboracionForm || {};
+    if (!puedeEscribir()) return false;
+    if (!cab.elaboracion_id) return true;
+    return String(cab.estado || 'CALCULADO').toUpperCase() === 'CALCULADO';
+  }
+
+  function renderizarItemsElaboracionFormulario() {
+    const lista = $('elaboracion-items-lista');
+    lista.innerHTML = '';
+    const editable = elaboracionEsEditable_();
+    if (!estado.elaboracionItemsNuevos.length) {
+      const vacio = document.createElement('p');
+      vacio.className = 'ayuda';
+      vacio.textContent = 'Agrega materiales, mano de obra y costos indirectos.';
+      lista.appendChild(vacio);
+    }
+    estado.elaboracionItemsNuevos.forEach(function (item, indice) {
+      const fila = document.createElement('div');
+      fila.className = 'item-presupuesto';
+      const texto = document.createElement('div');
+      texto.className = 'item-presupuesto-texto';
+      const descripcion = document.createElement('strong');
+      descripcion.textContent = (item.tipo_legible || item.tipo) + ': ' +
+        (item.descripcion || 'Costo');
+      const detalle = document.createElement('span');
+      detalle.textContent = cantidadItem_(item.cantidad) + ' ' + (item.unidad || 'UN') +
+        ' x ' + monedaPresupuesto_(item.costo_unitario);
+      texto.appendChild(descripcion);
+      texto.appendChild(detalle);
+      const subtotal = document.createElement('strong');
+      subtotal.className = 'item-presupuesto-subtotal';
+      subtotal.textContent = monedaPresupuesto_(item.subtotal);
+      fila.appendChild(texto);
+      fila.appendChild(subtotal);
+      if (editable) {
+        const acciones = document.createElement('div');
+        acciones.className = 'item-presupuesto-acciones';
+        const editar = document.createElement('button');
+        editar.type = 'button';
+        editar.className = 'btn-texto';
+        editar.textContent = 'Editar';
+        editar.addEventListener('click', function () { abrirFormularioElaboracionItem(item, indice); });
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'btn-texto';
+        quitar.textContent = 'Quitar';
+        quitar.addEventListener('click', function () {
+          estado.elaboracionItemsNuevos.splice(indice, 1);
+          renderizarItemsElaboracionFormulario();
+        });
+        acciones.appendChild(editar);
+        acciones.appendChild(quitar);
+        fila.appendChild(acciones);
+      }
+      lista.appendChild(fila);
+    });
+    const total = estado.elaboracionItemsNuevos.reduce(function (suma, item) {
+      return suma + (Number(item.subtotal) || 0);
+    }, 0);
+    const cantidad = Number($('elaboracion-cantidad').value) || 0;
+    $('elaboracion-items-total').textContent = 'Total: ' + monedaPresupuesto_(total);
+    $('elaboracion-costo-unitario').textContent = 'Costo por unidad: ' +
+      monedaPresupuesto_(cantidad > 0 ? total / cantidad : 0);
+  }
+
+  async function abrirFormularioElaboracionItem(item, indice) {
+    await cargarArticulosFormulario_();
+    estado.elaboracionItemEditando = (indice === undefined || indice === null) ? null : indice;
+    const edicion = estado.elaboracionItemEditando !== null;
+    $('elaboracion-item-titulo').textContent = edicion ? 'Editar costo' : 'Agregar costo';
+    $('elaboracion-item-tipo').value = item ? item.tipo : 'MATERIAL';
+    poblarSelectArticulos_($('elaboracion-item-articulo'), item ? item.material_id : '',
+      'Sin articulo vinculado');
+    $('elaboracion-item-descripcion').value = item ? (item.descripcion || '') : '';
+    $('elaboracion-item-cantidad').value = item ? item.cantidad : 1;
+    $('elaboracion-item-unidad').value = item ? (item.unidad || 'UN') : 'UN';
+    $('elaboracion-item-costo').value = item ? item.costo_unitario : 0;
+    $('elaboracion-item-mensaje').textContent = '';
+    actualizarTipoItemElaboracion_();
+    actualizarSubtotalElaboracionItem();
+    mostrarDialogo_('dialogo-elaboracion-item');
+  }
+
+  function actualizarTipoItemElaboracion_() {
+    const tipo = $('elaboracion-item-tipo').value;
+    const material = tipo === 'MATERIAL';
+    $('elaboracion-item-articulo').disabled = !material;
+    if (!material) {
+      $('elaboracion-item-articulo').value = '';
+      if (tipo === 'MANO_DE_OBRA') $('elaboracion-item-unidad').value = 'HORA';
+      if (tipo === 'COSTO_INDIRECTO') $('elaboracion-item-unidad').value = 'GLOBAL';
+    }
+  }
+
+  function completarArticuloItemElaboracion_() {
+    const articulo = articuloFormularioPorId_($('elaboracion-item-articulo').value);
+    if (!articulo) return;
+    $('elaboracion-item-descripcion').value = articulo.descripcion || '';
+    $('elaboracion-item-unidad').value = articulo.unidad || 'UN';
+    if (!(Number($('elaboracion-item-costo').value) > 0)) {
+      $('elaboracion-item-costo').value = articulo.precio_ultimo || 0;
+    }
+    actualizarSubtotalElaboracionItem();
+  }
+
+  function actualizarSubtotalElaboracionItem() {
+    const cantidad = Number($('elaboracion-item-cantidad').value) || 0;
+    const costo = Number($('elaboracion-item-costo').value) || 0;
+    $('elaboracion-item-subtotal').textContent = 'Subtotal: ' + monedaPresupuesto_(cantidad * costo);
+  }
+
+  function tipoElaboracionLegible_(tipo) {
+    const nombres = {
+      MATERIAL: 'Material',
+      MANO_DE_OBRA: 'Mano de obra',
+      COSTO_INDIRECTO: 'Costo indirecto'
+    };
+    return nombres[String(tipo || '').toUpperCase()] || String(tipo || '');
+  }
+
+  function guardarItemElaboracion(evento) {
+    evento.preventDefault();
+    const tipo = $('elaboracion-item-tipo').value;
+    const articulo = tipo === 'MATERIAL'
+      ? articuloFormularioPorId_($('elaboracion-item-articulo').value)
+      : null;
+    const descripcion = $('elaboracion-item-descripcion').value.trim() ||
+      (articulo ? articulo.descripcion : '');
+    const cantidad = Number($('elaboracion-item-cantidad').value) || 0;
+    const costo = Number($('elaboracion-item-costo').value) || 0;
+    if (!descripcion) {
+      $('elaboracion-item-mensaje').textContent = 'Falta la descripcion.';
+      return;
+    }
+    if (!(cantidad > 0)) {
+      $('elaboracion-item-mensaje').textContent = 'La cantidad debe ser mayor a cero.';
+      return;
+    }
+    if (costo < 0) {
+      $('elaboracion-item-mensaje').textContent = 'El costo no es valido.';
+      return;
+    }
+    const item = {
+      detalle_id: estado.elaboracionItemEditando !== null
+        ? (estado.elaboracionItemsNuevos[estado.elaboracionItemEditando] || {}).detalle_id || ''
+        : '',
+      tipo: tipo,
+      material_id: articulo ? articulo.material_id : '',
+      descripcion: descripcion,
+      cantidad: cantidad,
+      unidad: articulo ? articulo.unidad : ($('elaboracion-item-unidad').value || 'UN'),
+      costo_unitario: costo,
+      subtotal: cantidad * costo,
+      tipo_legible: tipoElaboracionLegible_(tipo)
+    };
+    if (estado.elaboracionItemEditando !== null) {
+      estado.elaboracionItemsNuevos[estado.elaboracionItemEditando] = item;
+    } else {
+      estado.elaboracionItemsNuevos.push(item);
+    }
+    ocultarDialogo_('dialogo-elaboracion-item');
+    renderizarItemsElaboracionFormulario();
+  }
+
+  async function guardarElaboracion(evento) {
+    evento.preventDefault();
+    if (!elaboracionEsEditable_() || estado.elaboracionGuardando) return;
+    const cab = estado.elaboracionForm || {};
+    const nombre = $('elaboracion-nombre').value.trim();
+    const cantidad = Number($('elaboracion-cantidad').value) || 0;
+    if (!nombre) {
+      $('elaboracion-form-mensaje').textContent = 'Falta el nombre del producto.';
+      return;
+    }
+    if (!(cantidad > 0)) {
+      $('elaboracion-form-mensaje').textContent = 'La cantidad producida debe ser mayor a cero.';
+      return;
+    }
+    if (!estado.elaboracionItemsNuevos.length) {
+      $('elaboracion-form-mensaje').textContent = 'Agrega al menos un costo.';
+      return;
+    }
+    const payload = {
+      costo: {
+        elaboracion_id: cab.elaboracion_id || '',
+        material_id: $('elaboracion-articulo').value || '',
+        nombre_producto: nombre,
+        unidad_producto: $('elaboracion-unidad').value || 'UN',
+        cantidad_producida: cantidad,
+        fecha: $('elaboracion-fecha').value,
+        observaciones: $('elaboracion-observaciones').value.trim()
+      },
+      items: estado.elaboracionItemsNuevos.map(function (item) {
+        return {
+          detalle_id: item.detalle_id || '',
+          tipo: item.tipo,
+          material_id: item.material_id || '',
+          descripcion: item.descripcion,
+          cantidad: item.cantidad,
+          unidad: item.unidad,
+          costo_unitario: item.costo_unitario
+        };
+      })
+    };
+    if (!cab.elaboracion_id) payload.idempotencia = estado.elaboracionIdempotencia;
+    estado.elaboracionGuardando = true;
+    $('btn-elaboracion-guardar').disabled = true;
+    $('elaboracion-form-mensaje').textContent = 'Guardando...';
+    try {
+      await api(cab.elaboracion_id ? 'elaboracion.actualizar' : 'elaboracion.crear', payload);
+      cerrarFormularioElaboracion();
+      cargarElaboracion();
+    } catch (error) {
+      $('elaboracion-form-mensaje').textContent = error.message;
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+    } finally {
+      estado.elaboracionGuardando = false;
+      $('btn-elaboracion-guardar').disabled = false;
+    }
+  }
+
+  function cerrarFormularioElaboracion() {
+    ocultarDialogo_('dialogo-elaboracion');
+    estado.elaboracionForm = null;
+    estado.elaboracionItemsNuevos = [];
+    estado.elaboracionItemEditando = null;
+    estado.elaboracionGuardando = false;
+  }
+
+  async function aplicarElaboracionFormulario() {
+    const cab = estado.elaboracionForm || {};
+    if (!cab.elaboracion_id) return;
+    if (!puedeEscribir()) {
+      window.alert('Tu usuario es de solo lectura.');
+      return;
+    }
+    if (!window.confirm('Aplicar este costo al articulo del producto?')) return;
+    try {
+      const respuesta = await api('elaboracion.aplicar', { elaboracion_id: cab.elaboracion_id });
+      estado.articulosFormularioCargados = false;
+      window.alert('Costo aplicado. Articulo: ' +
+        (respuesta.costo.material_id || '') + ' - ' +
+        (respuesta.costo.nombre_producto || '') + '.');
+      cerrarFormularioElaboracion();
+      cargarElaboracion();
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else $('elaboracion-form-mensaje').textContent = error.message;
+    }
+  }
+
+  async function anularElaboracionFormulario() {
+    const cab = estado.elaboracionForm || {};
+    if (!cab.elaboracion_id) return;
+    if (!esPropietario_()) {
+      window.alert('Solo el propietario puede anular calculos.');
+      return;
+    }
+    const motivo = window.prompt('Motivo de anulacion (opcional):', '');
+    if (motivo === null) return;
+    try {
+      await api('elaboracion.anular', { elaboracion_id: cab.elaboracion_id, motivo: motivo });
+      cerrarFormularioElaboracion();
+      cargarElaboracion();
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
+      else $('elaboracion-form-mensaje').textContent = error.message;
+    }
+  }
+
+  function renderizarRemitosEconomia_(remitos) {
+    const totalesNodo = $('economia-remitos-totales');
+    const lista = $('economia-remitos');
+    if (!totalesNodo || !lista) return;
+    totalesNodo.innerHTML = '';
+    lista.innerHTML = '';
+    const totales = (remitos && remitos.totales) || {};
+    [
+      ['Entregado', totales.entregado, ''],
+      ['Cobrado remitos', totales.cobrado, 'ok'],
+      ['Pend. cobro remitos', totales.pendiente_cobro, ''],
+      ['Recibido', totales.recibido, ''],
+      ['Pagado remitos', totales.pagado, 'ok'],
+      ['Pend. pago remitos', totales.pendiente_pago, '']
+    ].forEach(function (definicion) {
+      const tarjeta = document.createElement('div');
+      tarjeta.className = 'economia-total ' + (definicion[2] || '');
+      const etiqueta = document.createElement('span');
+      etiqueta.textContent = definicion[0];
+      const valor = document.createElement('strong');
+      valor.textContent = monedaPresupuesto_(definicion[1]);
+      tarjeta.appendChild(etiqueta);
+      tarjeta.appendChild(valor);
+      totalesNodo.appendChild(tarjeta);
+    });
+
+    const items = (remitos && remitos.remitos) || [];
+    if (!items.length) {
+      lista.appendChild(textoVacioEconomia_('No hay remitos en el periodo.'));
+      return;
+    }
+    items.forEach(function (remito) {
+      const tarjeta = document.createElement('article');
+      tarjeta.className = 'economia-item';
+      const titulo = document.createElement('strong');
+      titulo.textContent = (remito.remito_id || '') + ' - ' +
+        (remito.entidad_nombre || 'Sin entidad');
+      const meta = document.createElement('span');
+      meta.className = 'economia-meta';
+      meta.textContent = remitoTipoLegible_(remito.tipo) + ' - ' +
+        estadoRemitoLegible_(remito.estado) + ' - ' + fechaCorta(remito.fecha);
+      const total = document.createElement('strong');
+      total.className = 'economia-saldo';
+      total.textContent = monedaPresupuesto_(remito.total);
+      tarjeta.appendChild(titulo);
+      tarjeta.appendChild(meta);
+      tarjeta.appendChild(total);
+      tarjeta.addEventListener('click', function () { abrirFormularioRemito(remito); });
+      lista.appendChild(tarjeta);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', iniciar);
