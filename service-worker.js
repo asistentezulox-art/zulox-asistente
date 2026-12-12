@@ -3,7 +3,7 @@
  * Guarda la pantalla para que abra rápido. Nunca guarda respuestas de la API.
  */
 
-const CACHE = 'zulox-asistente-v1.3.1';
+const CACHE = 'zulox-asistente-v1.3.2';
 const ARCHIVOS = [
   './',
   './index.html',

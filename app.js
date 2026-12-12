@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.1';
+  const VERSION = '1.3.2';
   const CLAVE_API = 'zulox.api';
   const CLAVE_TOKEN = 'zulox.token';
   const CLAVE_USUARIO = 'zulox.usuario';
@@ -61,6 +61,7 @@
     directorioItems: [],
     directorioSeleccion: null,
     directorioCargando: false,
+    entidadEditando: null,
     presupuestosEstado: 'TODOS',
     presupuestosItems: [],
     presupuestosCargando: false,
@@ -194,7 +195,9 @@
     $('btn-directorio').addEventListener('click', function () { abrirDirectorio('clientes'); });
     $('btn-directorio-volver').addEventListener('click', function () { irA('principal'); });
     $('form-buscar-directorio').addEventListener('submit', buscarDirectorio);
-    $('btn-nuevo-directorio').addEventListener('click', abrirFormularioEntidad);
+    $('btn-nuevo-directorio').addEventListener('click', function () {
+      abrirFormularioEntidad();
+    });
     $('form-entidad').addEventListener('submit', guardarEntidad);
     $('btn-entidad-cancelar').addEventListener('click', cerrarFormularioEntidad);
     $('btn-duplicados-cerrar').addEventListener('click', cerrarDialogoDuplicados);
@@ -1986,6 +1989,16 @@
 
     const acciones = document.createElement('div');
     acciones.className = 'detalle-acciones';
+    const activo = String(entidad.estado || '').toUpperCase() === 'ACTIVO';
+
+    if (activo && puedeEscribir()) {
+      const editar = document.createElement('button');
+      editar.type = 'button';
+      editar.className = 'btn-principal';
+      editar.textContent = 'Editar';
+      editar.addEventListener('click', function () { abrirFormularioEntidad(entidad); });
+      acciones.appendChild(editar);
+    }
 
     if (esPropietario()) {
       const duplicados = document.createElement('button');
@@ -1995,7 +2008,7 @@
       duplicados.addEventListener('click', abrirDialogoDuplicados);
       acciones.appendChild(duplicados);
 
-      if (String(entidad.estado || '').toUpperCase() === 'ACTIVO') {
+      if (activo) {
         const anular = document.createElement('button');
         anular.type = 'button';
         anular.className = 'btn-peligro';
@@ -2006,7 +2019,9 @@
     } else {
       const aviso = document.createElement('p');
       aviso.className = 'ayuda';
-      aviso.textContent = 'Solo el propietario puede anular o fusionar registros.';
+      aviso.textContent = puedeEscribir()
+        ? 'Solo el propietario puede anular o fusionar registros.'
+        : 'Tu usuario es de solo lectura.';
       acciones.appendChild(aviso);
     }
     contenedor.appendChild(acciones);
@@ -2088,20 +2103,55 @@
     return String((estado.usuario && estado.usuario.rol) || '').toUpperCase() === 'PROPIETARIO';
   }
 
-  function abrirFormularioEntidad() {
+  function abrirFormularioEntidad(entidad) {
     const esClientes = estado.directorioTipo === 'clientes';
-    $('entidad-titulo').textContent = esClientes ? 'Nuevo cliente' : 'Nuevo proveedor';
+    const id = entidad && (esClientes ? entidad.cliente_id : entidad.proveedor_id);
+    const edicion = !!id;
+
+    if (edicion && !puedeEscribir()) {
+      window.alert('Tu usuario es de solo lectura.');
+      return;
+    }
+
+    estado.entidadEditando = edicion ? entidad : null;
+    $('entidad-titulo').textContent = edicion
+      ? (esClientes ? 'Editar cliente' : 'Editar proveedor')
+      : (esClientes ? 'Nuevo cliente' : 'Nuevo proveedor');
     $('campos-cliente').classList.toggle('oculto', !esClientes);
     $('campos-proveedor').classList.toggle('oculto', esClientes);
     $('cliente-nombre').required = esClientes;
     $('proveedor-nombre').required = !esClientes;
     limpiarFormularioEntidad();
+    if (edicion) cargarFormularioEntidad_(entidad);
     entidadMensaje('');
     mostrarDialogo_('dialogo-entidad');
     setTimeout(function () {
       if (esClientes) $('cliente-nombre').focus();
       else $('proveedor-nombre').focus();
     }, 50);
+  }
+
+  function cargarFormularioEntidad_(entidad) {
+    if (estado.directorioTipo === 'clientes') {
+      $('cliente-nombre').value = entidad.nombre || '';
+      $('cliente-apellido').value = entidad.apellido || '';
+      $('cliente-tipo').value = entidad.tipo || 'PARTICULAR';
+      $('cliente-telefono').value = entidad.telefono || '';
+      $('cliente-email').value = entidad.email || '';
+      $('cliente-direccion').value = entidad.direccion || '';
+      $('cliente-localidad').value = entidad.localidad || '';
+      $('cliente-observaciones').value = entidad.observaciones || '';
+      return;
+    }
+
+    $('proveedor-nombre').value = entidad.nombre_comercial || '';
+    $('proveedor-contacto').value = entidad.contacto || '';
+    $('proveedor-telefono').value = entidad.telefono || '';
+    $('proveedor-email').value = entidad.email || '';
+    $('proveedor-direccion').value = entidad.direccion || '';
+    $('proveedor-materiales').value = entidad.materiales || '';
+    $('proveedor-condiciones').value = entidad.condiciones_pago || '';
+    $('proveedor-observaciones').value = entidad.observaciones || '';
   }
 
   function limpiarFormularioEntidad() {
@@ -2119,6 +2169,7 @@
   }
 
   function cerrarFormularioEntidad() {
+    estado.entidadEditando = null;
     entidadMensaje('');
     ocultarDialogo_('dialogo-entidad');
   }
@@ -2131,6 +2182,10 @@
     evento.preventDefault();
     const esClientes = estado.directorioTipo === 'clientes';
     const boton = $('btn-entidad-guardar');
+    const editando = estado.entidadEditando;
+    const id = editando
+      ? (esClientes ? editando.cliente_id : editando.proveedor_id)
+      : '';
 
     const datos = esClientes ? {
       nombre: $('cliente-nombre').value.trim(),
@@ -2169,7 +2224,10 @@
       const cuerpo = {};
       cuerpo[esClientes ? 'cliente' : 'proveedor'] = Object.assign({}, datos);
       if (forzar) cuerpo[esClientes ? 'cliente' : 'proveedor'].forzar = true;
-      return api(esClientes ? 'cliente.crear' : 'proveedor.crear', cuerpo);
+      if (id) cuerpo[esClientes ? 'cliente_id' : 'proveedor_id'] = id;
+      return api(esClientes
+        ? (id ? 'cliente.actualizar' : 'cliente.crear')
+        : (id ? 'proveedor.actualizar' : 'proveedor.crear'), cuerpo);
     }
 
     try {
@@ -2188,9 +2246,9 @@
       if (!esClientes) estado.proveedoresFormularioCargados = false;
       $('buscar-directorio').value = '';
       await cargarDirectorio();
-      $('directorio-mensaje').textContent = esClientes
-        ? 'Cliente guardado.'
-        : 'Proveedor guardado.';
+      $('directorio-mensaje').textContent = id
+        ? (esClientes ? 'Cliente actualizado.' : 'Proveedor actualizado.')
+        : (esClientes ? 'Cliente guardado.' : 'Proveedor guardado.');
       $('directorio-mensaje').classList.add('ok');
       abrirDetalleEntidad(esClientes
         ? { cliente_id: resultado.cliente_id }
