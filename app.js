@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
   const CLAVE_API = 'zulox.api';
   const CLAVE_TOKEN = 'zulox.token';
   const CLAVE_USUARIO = 'zulox.usuario';
@@ -7159,6 +7159,10 @@
     }
     const cab = detalle ? detalle.costo : null;
     const edicion = !!(cab && cab.elaboracion_id);
+    const estadoCab = String(cab ? cab.estado : 'CALCULADO').toUpperCase();
+    const aplicado = !!cab && estadoCab === 'APLICADO';
+    const calculado = !cab || estadoCab === 'CALCULADO';
+    const editable = (calculado || aplicado) && puedeEscribir();
     if (!edicion && !puedeEscribir()) {
       window.alert('Tu usuario es de solo lectura.');
       return;
@@ -7181,7 +7185,8 @@
       : 'Nuevo calculo';
     $('elaboracion-form-contexto').textContent = edicion
       ? estadoElaboracionLegible_(cab.estado) +
-        (cab.fecha_aplicacion ? ' - Aplicado ' + fechaHoraCorta(cab.fecha_aplicacion) : '')
+        (cab.fecha_aplicacion ? ' - Aplicado ' + fechaHoraCorta(cab.fecha_aplicacion) : '') +
+        (aplicado ? '. Al guardar se actualizara el costo del articulo.' : '')
       : 'Calcula y luego aplica el costo al articulo.';
     $('elaboracion-form-mensaje').textContent = '';
     poblarSelectArticulos_($('elaboracion-articulo'), cab ? cab.material_id : '',
@@ -7191,13 +7196,13 @@
     $('elaboracion-cantidad').value = cab ? cab.cantidad_producida : 1;
     $('elaboracion-fecha').value = cab ? cab.fecha : fechaISO(new Date());
     $('elaboracion-observaciones').value = cab ? (cab.observaciones || '') : '';
-    const calculado = !cab || String(cab.estado || '').toUpperCase() === 'CALCULADO';
-    const bloqueado = !calculado || !puedeEscribir();
+    const bloqueado = !editable;
     bloquearCamposFormulario_($('form-elaboracion'), bloqueado);
-    $('elaboracion-nombre').readOnly = bloqueado || !!(cab && cab.material_id);
-    $('elaboracion-unidad').disabled = bloqueado || !!(cab && cab.material_id);
-    $('btn-elaboracion-guardar').classList.toggle('oculto', !calculado || !puedeEscribir());
-    $('btn-elaboracion-agregar-item').classList.toggle('oculto', !calculado || !puedeEscribir());
+    $('elaboracion-articulo').disabled = bloqueado || aplicado;
+    $('elaboracion-nombre').readOnly = bloqueado || !!(cab && cab.material_id) || aplicado;
+    $('elaboracion-unidad').disabled = bloqueado || !!(cab && cab.material_id) || aplicado;
+    $('btn-elaboracion-guardar').classList.toggle('oculto', !editable);
+    $('btn-elaboracion-agregar-item').classList.toggle('oculto', !editable);
     $('btn-elaboracion-aplicar').classList.toggle('oculto', !edicion || !calculado || !puedeEscribir());
     $('btn-elaboracion-anular').classList.toggle('oculto',
       !edicion || !calculado || !esPropietario_());
@@ -7223,7 +7228,8 @@
     const cab = estado.elaboracionForm || {};
     if (!puedeEscribir()) return false;
     if (!cab.elaboracion_id) return true;
-    return String(cab.estado || 'CALCULADO').toUpperCase() === 'CALCULADO';
+    const estadoCab = String(cab.estado || 'CALCULADO').toUpperCase();
+    return estadoCab === 'CALCULADO' || estadoCab === 'APLICADO';
   }
 
   function renderizarItemsElaboracionFormulario() {
@@ -7425,11 +7431,13 @@
       })
     };
     if (!cab.elaboracion_id) payload.idempotencia = estado.elaboracionIdempotencia;
+    const eraAplicado = String(cab.estado || '').toUpperCase() === 'APLICADO';
     estado.elaboracionGuardando = true;
     $('btn-elaboracion-guardar').disabled = true;
     $('elaboracion-form-mensaje').textContent = 'Guardando...';
     try {
       await api(cab.elaboracion_id ? 'elaboracion.actualizar' : 'elaboracion.crear', payload);
+      if (eraAplicado) estado.articulosFormularioCargados = false;
       cerrarFormularioElaboracion();
       cargarElaboracion();
     } catch (error) {
