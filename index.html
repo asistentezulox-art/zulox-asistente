@@ -134,6 +134,10 @@
         Costos de elaboración
       </button>
 
+      <button id="btn-marca" type="button" class="btn-secundario btn-agenda oculto">
+        Datos del negocio
+      </button>
+
       <form id="form-manual" class="formulario-manual">
         <label class="oculto" for="entrada-manual">Escribir en lugar de hablar</label>
         <input id="entrada-manual" type="text" autocomplete="off" maxlength="500"
@@ -145,6 +149,43 @@
 
       <p class="pista">Ejemplo: «Agendame una visita con Juan Pérez para el jueves a las diez».</p>
       <p id="aviso-mic" class="aviso-menor oculto"></p>
+    </section>
+
+    <section id="pantalla-marca" class="pantalla oculto">
+      <div class="agenda-cabecera">
+        <div>
+          <h1>Datos del negocio</h1>
+          <p class="agenda-titulo">Logo, encabezado y pie de los PDF</p>
+        </div>
+        <button id="btn-marca-volver" type="button" class="btn-texto">Volver</button>
+      </div>
+
+      <form id="form-marca" class="formulario">
+        <label for="marca-nombre">Nombre comercial</label>
+        <input id="marca-nombre" type="text" maxlength="80" autocomplete="organization"
+               placeholder="Ej. KIREN" required>
+
+        <label for="marca-eslogan">Eslogan o rubro</label>
+        <input id="marca-eslogan" type="text" maxlength="120"
+               placeholder="Ej. Experiencia entre viñas y los Andes">
+
+        <label for="marca-pie">Texto libre al pie</label>
+        <textarea id="marca-pie" maxlength="200" rows="3"
+                  placeholder="Ej. Gracias por confiar en nosotros."></textarea>
+
+        <label for="marca-logo">Logo</label>
+        <input id="marca-logo" type="file" accept="image/png,image/jpeg,image/webp">
+        <p class="ayuda">Se reduce automáticamente. Si no cargás uno, se usa el logo ZULOX.</p>
+        <div id="marca-logo-preview" class="marca-logo-preview oculto">
+          <img id="marca-logo-img" alt="Vista previa del logo">
+          <button id="btn-marca-logo-quitar" type="button" class="btn-texto">Quitar logo</button>
+        </div>
+
+        <div class="acciones-formulario">
+          <button type="submit" class="btn-principal">Guardar datos</button>
+        </div>
+      </form>
+      <p id="marca-mensaje" class="mensaje-config" role="status"></p>
     </section>
 
     <section id="pantalla-agenda" class="pantalla oculto">
@@ -1067,7 +1108,7 @@
 
   <footer class="pie">
     <span>ZULOX_ASISTENTE</span>
-    <span id="version-pie">v1.3.2</span>
+      <span id="version-pie">v1.3.3</span>
   </footer>
 
   <script src="vendor/zxing/zxing-browser.min.js"></script>

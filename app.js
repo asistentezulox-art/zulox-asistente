@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.2';
+  const VERSION = '1.3.3';
   const CLAVE_API = 'zulox.api';
   const CLAVE_TOKEN = 'zulox.token';
   const CLAVE_USUARIO = 'zulox.usuario';
@@ -28,6 +28,8 @@
     api: '',
     token: '',
     usuario: null,
+    configPdf: null,
+    marcaLogo: '',
     reconocimiento: null,
     escuchando: false,
     dictadoTexto: '',
@@ -134,6 +136,7 @@
     config: $('pantalla-config'),
     login: $('pantalla-login'),
     principal: $('pantalla-principal'),
+    marca: $('pantalla-marca'),
     agenda: $('pantalla-agenda'),
     directorio: $('pantalla-directorio'),
     presupuestos: $('pantalla-presupuestos'),
@@ -185,6 +188,11 @@
     $('btn-login-config').addEventListener('click', abrirConfig);
     $('btn-config').addEventListener('click', abrirConfig);
     $('btn-salir').addEventListener('click', cerrarSesion);
+    $('btn-marca').addEventListener('click', abrirPantallaMarca_);
+    $('btn-marca-volver').addEventListener('click', function () { irA('principal'); });
+    $('form-marca').addEventListener('submit', guardarMarca);
+    $('marca-logo').addEventListener('change', cargarLogoMarca_);
+    $('btn-marca-logo-quitar').addEventListener('click', quitarLogoMarca_);
     $('btn-micro').addEventListener('click', alternarMicro);
     $('form-manual').addEventListener('submit', enviarManual);
     $('btn-confirmar').addEventListener('click', confirmar);
@@ -307,8 +315,8 @@
     Object.keys(pantallas).forEach(function (clave) {
       pantallas[clave].classList.toggle('oculto', clave !== nombre);
     });
-    const enPrincipal = nombre === 'principal' || nombre === 'agenda' ||
-      nombre === 'directorio' || nombre === 'presupuestos' ||
+    const enPrincipal = nombre === 'principal' || nombre === 'marca' ||
+      nombre === 'agenda' || nombre === 'directorio' || nombre === 'presupuestos' ||
       nombre === 'articulos' || nombre === 'trabajos' || nombre === 'economia' ||
       nombre === 'remitos' || nombre === 'elaboracion';
     $('btn-salir').classList.toggle('oculto', !enPrincipal);
@@ -509,6 +517,8 @@
 
   function entrarEnPrincipal() {
     irA('principal');
+    actualizarBotonMarca_();
+    cargarConfigPdf_();
     const nombre = nombreSaludo_();
     $('saludo').textContent = nombre ? 'Hola ' + nombre : 'Hola';
     $('conversacion').innerHTML = '';
@@ -539,10 +549,13 @@
   function limpiarSesion() {
     estado.token = '';
     estado.usuario = null;
+    estado.configPdf = null;
+    estado.marcaLogo = '';
     estado.textoCompleto = '';
     localStorage.removeItem(CLAVE_TOKEN);
     localStorage.removeItem(CLAVE_USUARIO);
     $('btn-salir').classList.add('oculto');
+    actualizarBotonMarca_();
     const conversacion = $('conversacion');
     if (conversacion) conversacion.innerHTML = '';
     limpiarBorrador();
@@ -571,6 +584,169 @@
       irA('login');
     } else {
       irA('config');
+    }
+  }
+
+  function configPdfPorDefecto_() {
+    return { nombre: 'ZULOX', eslogan: '', pie: '', logo: '' };
+  }
+
+  function normalizarConfigPdf_(datos) {
+    const defecto = configPdfPorDefecto_();
+    const config = datos || {};
+    return {
+      nombre: String(config.nombre || defecto.nombre).trim() || defecto.nombre,
+      eslogan: String(config.eslogan || '').trim(),
+      pie: String(config.pie || '').trim(),
+      logo: String(config.logo || '').trim()
+    };
+  }
+
+  function configPdfActual_() {
+    return estado.configPdf || configPdfPorDefecto_();
+  }
+
+  function actualizarBotonMarca_() {
+    const boton = $('btn-marca');
+    if (!boton) return;
+    boton.classList.toggle('oculto', !esPropietario());
+  }
+
+  function cargarConfigPdf_() {
+    return api('config.pdf.obtener').then(function (datos) {
+      estado.configPdf = normalizarConfigPdf_(datos);
+      return estado.configPdf;
+    }).catch(function () {
+      if (!estado.configPdf) estado.configPdf = configPdfPorDefecto_();
+      return estado.configPdf;
+    });
+  }
+
+  function marcaMensaje(texto, ok) {
+    const nodo = $('marca-mensaje');
+    nodo.textContent = texto || '';
+    nodo.classList.toggle('ok', !!ok);
+  }
+
+  function mostrarPreviewLogoMarca_(logo) {
+    const contenedor = $('marca-logo-preview');
+    const imagen = $('marca-logo-img');
+    if (logo) {
+      imagen.src = logo;
+      contenedor.classList.remove('oculto');
+    } else {
+      imagen.removeAttribute('src');
+      contenedor.classList.add('oculto');
+    }
+  }
+
+  function abrirPantallaMarca_() {
+    if (!esPropietario()) return;
+    const config = configPdfActual_();
+    $('marca-nombre').value = config.nombre;
+    $('marca-eslogan').value = config.eslogan;
+    $('marca-pie').value = config.pie;
+    $('marca-logo').value = '';
+    estado.marcaLogo = config.logo || '';
+    mostrarPreviewLogoMarca_(estado.marcaLogo);
+    marcaMensaje('');
+    irA('marca');
+  }
+
+  function quitarLogoMarca_() {
+    estado.marcaLogo = '';
+    $('marca-logo').value = '';
+    mostrarPreviewLogoMarca_('');
+    marcaMensaje('Logo quitado. Guardá los datos para aplicar el cambio.', true);
+  }
+
+  function cargarLogoMarca_(evento) {
+    const archivo = evento.target.files && evento.target.files[0];
+    if (!archivo) return;
+    if (!/^image\/(?:png|jpeg|webp)$/.test(String(archivo.type || ''))) {
+      marcaMensaje('Elegí una imagen PNG, JPG o WebP.', false);
+      evento.target.value = '';
+      return;
+    }
+    const lector = new FileReader();
+    lector.onload = function () {
+      reducirLogoMarca_(String(lector.result || ''));
+    };
+    lector.onerror = function () {
+      marcaMensaje('No se pudo leer la imagen.', false);
+    };
+    lector.readAsDataURL(archivo);
+  }
+
+  function reducirLogoMarca_(dataUrl) {
+    const imagen = new Image();
+    imagen.onload = function () {
+      let maxLado = 320;
+      let calidad = 0.72;
+      let resultado = '';
+      for (let intento = 0; intento < 6; intento++) {
+        const escala = Math.min(1, maxLado / Math.max(imagen.width, imagen.height));
+        const ancho = Math.max(1, Math.round(imagen.width * escala));
+        const alto = Math.max(1, Math.round(imagen.height * escala));
+        const lienzo = document.createElement('canvas');
+        lienzo.width = ancho;
+        lienzo.height = alto;
+        const contexto = lienzo.getContext('2d');
+        contexto.fillStyle = '#ffffff';
+        contexto.fillRect(0, 0, ancho, alto);
+        contexto.drawImage(imagen, 0, 0, ancho, alto);
+        resultado = lienzo.toDataURL('image/jpeg', calidad);
+        if (resultado.length <= 32000) break;
+        if (calidad > 0.5) {
+          calidad -= 0.1;
+        } else {
+          maxLado = Math.max(120, Math.round(maxLado * 0.8));
+        }
+      }
+      if (resultado.length > 32000) {
+        marcaMensaje('El logo sigue siendo muy pesado. Probá con una imagen más simple.', false);
+        return;
+      }
+      estado.marcaLogo = resultado;
+      mostrarPreviewLogoMarca_(resultado);
+      marcaMensaje('Logo listo. Guardá los datos para aplicarlo.', true);
+    };
+    imagen.onerror = function () {
+      marcaMensaje('La imagen no se pudo procesar.', false);
+    };
+    imagen.src = dataUrl;
+  }
+
+  async function guardarMarca(evento) {
+    evento.preventDefault();
+    if (!esPropietario()) return;
+    const nombre = $('marca-nombre').value.trim();
+    if (!nombre) {
+      marcaMensaje('Ingresá el nombre comercial.', false);
+      return;
+    }
+    const boton = $('form-marca').querySelector('button[type="submit"]');
+    const textoBoton = boton.textContent;
+    boton.disabled = true;
+    boton.textContent = 'Guardando…';
+    try {
+      const datos = await api('config.pdf.guardar', {
+        nombre: nombre,
+        eslogan: $('marca-eslogan').value.trim(),
+        pie: $('marca-pie').value.trim(),
+        logo: estado.marcaLogo || ''
+      });
+      estado.configPdf = normalizarConfigPdf_(datos && datos.config);
+      marcaMensaje('Datos guardados.', true);
+    } catch (error) {
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') {
+        manejarError(error);
+      } else {
+        marcaMensaje(error.message, false);
+      }
+    } finally {
+      boton.disabled = false;
+      boton.textContent = textoBoton;
     }
   }
 
@@ -3261,6 +3437,30 @@
     return elemento;
   }
 
+  function crearMarcaPdf_() {
+    const config = configPdfActual_();
+    const marca = crearElementoPdf_('div', 'pdf-marca');
+    const logo = crearElementoPdf_('img', 'pdf-logo');
+    logo.src = config.logo || 'logo-zulox.jpg';
+    logo.alt = config.nombre + (config.eslogan ? ' - ' + config.eslogan : '');
+    marca.appendChild(logo);
+    const datosMarca = crearElementoPdf_('div', 'pdf-marca-datos');
+    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-nombre', config.nombre));
+    if (config.eslogan) {
+      datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-eslogan', config.eslogan));
+    }
+    marca.appendChild(datosMarca);
+    return marca;
+  }
+
+  function crearPiePdf_(documentoId) {
+    const config = configPdfActual_();
+    const pie = crearElementoPdf_('div', 'pdf-pie');
+    pie.appendChild(crearElementoPdf_('span', null, config.pie || config.nombre));
+    pie.appendChild(crearElementoPdf_('span', null, documentoId || ''));
+    return pie;
+  }
+
   function agregarDatoPdf_(contenedor, etiqueta, valor) {
     const texto = String(valor || '').trim();
     if (!texto) return;
@@ -3364,15 +3564,7 @@
       (presupuesto.cliente_nombre || 'Cliente'));
 
     const cabecera = crearElementoPdf_('div', 'pdf-cabecera');
-    const marca = crearElementoPdf_('div', 'pdf-marca');
-    const logo = crearElementoPdf_('img', 'pdf-logo');
-    logo.src = 'logo-zulox.jpg';
-    logo.alt = 'ZULOX - Electricidad y agua';
-    marca.appendChild(logo);
-    const datosMarca = crearElementoPdf_('div', 'pdf-marca-datos');
-    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Tel: 2617752029'));
-    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Web: www.zulox.com.ar'));
-    marca.appendChild(datosMarca);
+    const marca = crearMarcaPdf_();
     const numero = crearElementoPdf_('div', 'pdf-numero');
     numero.appendChild(crearElementoPdf_('span', null, etiquetaDocumento));
     numero.appendChild(crearElementoPdf_('strong', null, presupuesto.presupuesto_id || ''));
@@ -3505,11 +3697,7 @@
         : ''));
     documento.appendChild(nota);
 
-    const pie = crearElementoPdf_('div', 'pdf-pie');
-    pie.appendChild(crearElementoPdf_('span', null, 'ZULOX'));
-    pie.appendChild(crearElementoPdf_('span', null,
-      presupuesto.presupuesto_id || 'Presupuesto'));
-    documento.appendChild(pie);
+    documento.appendChild(crearPiePdf_(presupuesto.presupuesto_id || 'Presupuesto'));
 
     prepararPdfBarra_('Vista para enviar',
       'Tocá "Imprimir / Guardar PDF" y elegí "Guardar como PDF".');
@@ -3617,15 +3805,7 @@
       'Recibo ' + (movimiento.movimiento_id || '') + ' - ' + cliente);
 
     const cabecera = crearElementoPdf_('div', 'pdf-cabecera');
-    const marca = crearElementoPdf_('div', 'pdf-marca');
-    const logo = crearElementoPdf_('img', 'pdf-logo');
-    logo.src = 'logo-zulox.jpg';
-    logo.alt = 'ZULOX - Electricidad y agua';
-    marca.appendChild(logo);
-    const datosMarca = crearElementoPdf_('div', 'pdf-marca-datos');
-    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Tel: 2617752029'));
-    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Web: www.zulox.com.ar'));
-    marca.appendChild(datosMarca);
+    const marca = crearMarcaPdf_();
     const numero = crearElementoPdf_('div', 'pdf-numero');
     numero.appendChild(crearElementoPdf_('span', null, 'RECIBO DE PAGO'));
     numero.appendChild(crearElementoPdf_('strong', null, movimiento.movimiento_id || ''));
@@ -3687,11 +3867,7 @@
     documento.appendChild(crearElementoPdf_('p', 'pdf-nota',
       'Recibo interno de pago. No reemplaza factura.'));
 
-    const pie = crearElementoPdf_('div', 'pdf-pie');
-    pie.appendChild(crearElementoPdf_('span', null, 'ZULOX'));
-    pie.appendChild(crearElementoPdf_('span', null,
-      movimiento.movimiento_id || 'Recibo'));
-    documento.appendChild(pie);
+    documento.appendChild(crearPiePdf_(movimiento.movimiento_id || 'Recibo'));
 
     prepararPdfBarra_('Recibo de pago',
       'Tocá "Imprimir / Guardar PDF" para entregar el recibo al cliente.');
@@ -7006,15 +7182,7 @@
       ' - ' + (remito.entidad_nombre || 'ZULOX'));
 
     const cabecera = crearElementoPdf_('div', 'pdf-cabecera');
-    const marca = crearElementoPdf_('div', 'pdf-marca');
-    const logo = crearElementoPdf_('img', 'pdf-logo');
-    logo.src = 'logo-zulox.jpg';
-    logo.alt = 'ZULOX - Electricidad y agua';
-    marca.appendChild(logo);
-    const datosMarca = crearElementoPdf_('div', 'pdf-marca-datos');
-    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Tel: 2617752029'));
-    datosMarca.appendChild(crearElementoPdf_('span', 'pdf-marca-contacto', 'Web: www.zulox.com.ar'));
-    marca.appendChild(datosMarca);
+    const marca = crearMarcaPdf_();
     const numero = crearElementoPdf_('div', 'pdf-numero');
     numero.appendChild(crearElementoPdf_('span', null, titulo));
     numero.appendChild(crearElementoPdf_('strong', null, remito.remito_id || ''));
@@ -7091,10 +7259,7 @@
     documento.appendChild(crearElementoPdf_('p', 'pdf-nota',
       'Remito interno. No reemplaza factura. Valores expresados en pesos argentinos.'));
 
-    const pie = crearElementoPdf_('div', 'pdf-pie');
-    pie.appendChild(crearElementoPdf_('span', null, 'ZULOX'));
-    pie.appendChild(crearElementoPdf_('span', null, remito.remito_id || 'Remito'));
-    documento.appendChild(pie);
+    documento.appendChild(crearPiePdf_(remito.remito_id || 'Remito'));
 
     prepararPdfBarra_('Remito', 'Toca "Imprimir / Guardar PDF" para guardar o imprimir.');
     const overlay = $('presupuesto-pdf');
