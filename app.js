@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.4.1';
   const CLAVE_API = 'zulox.api';
   const CLAVE_TOKEN = 'zulox.token';
   const CLAVE_USUARIO = 'zulox.usuario';
@@ -3888,6 +3888,105 @@
     $('btn-presupuesto-pdf-imprimir').focus();
   }
 
+  function abrirReciboRemitoPagoPdf_(detalle, pago) {
+    if (!detalle || !detalle.remito) return;
+    const remito = detalle.remito;
+    const pagoActual = pago || {};
+    const esProveedor = String(remito.tipo || '').toUpperCase() === 'RECEPCION_PROVEEDOR';
+    const entidad = remito.entidad_nombre || remito.cliente_nombre ||
+      remito.proveedor_nombre || 'Sin entidad';
+    const importe = Number(pagoActual.importe) || 0;
+    const pagado = Number(remito.pagado) || 0;
+    const saldo = Number(remito.saldo) || 0;
+    const fechaPago = pagoActual.fecha || remito.fecha;
+    const numeroPago = pagoActual.movimiento_id ||
+      (remito.remito_id + '-' + String(fechaPago || '').replace(/-/g, ''));
+    const titulo = esProveedor ? 'COMPROBANTE DE PAGO' : 'RECIBO DE PAGO';
+    const descripcion = pagoActual.descripcion ||
+      (esProveedor ? 'Pago de remito ' : 'Cobro de remito ') + remito.remito_id;
+
+    const documento = $('presupuesto-pdf-documento');
+    documento.innerHTML = '';
+    documento.setAttribute('data-nombre',
+      titulo + ' ' + remito.remito_id + ' - ' + entidad);
+
+    const cabecera = crearElementoPdf_('div', 'pdf-cabecera');
+    const marca = crearMarcaPdf_();
+    const numero = crearElementoPdf_('div', 'pdf-numero');
+    numero.appendChild(crearElementoPdf_('span', null, titulo));
+    numero.appendChild(crearElementoPdf_('strong', null, remito.remito_id || ''));
+    numero.appendChild(crearElementoPdf_('small', null,
+      fechaPago ? 'Fecha de pago: ' + fechaCorta(fechaPago) : ''));
+    cabecera.appendChild(marca);
+    cabecera.appendChild(numero);
+    documento.appendChild(cabecera);
+
+    const destinatario = crearElementoPdf_('div', 'pdf-destinatario');
+    destinatario.appendChild(crearElementoPdf_('span', null,
+      esProveedor ? 'Pago realizado a' : 'Recibo de pago para'));
+    destinatario.appendChild(crearElementoPdf_('h1', null, entidad));
+    destinatario.appendChild(crearElementoPdf_('p', null,
+      'Remito ' + (remito.remito_id || '') + ' - ' + remitoTipoLegible_(remito.tipo)));
+    documento.appendChild(destinatario);
+
+    const cajaImporte = crearElementoPdf_('div', 'pdf-recibo-caja');
+    const textoImporte = crearElementoPdf_('div', 'pdf-recibo-caja-texto');
+    textoImporte.appendChild(crearElementoPdf_('span', null,
+      esProveedor ? 'Importe pagado' : 'Importe recibido'));
+    textoImporte.appendChild(crearElementoPdf_('small', null,
+      'Pago confirmado' +
+      (pagoActual.medio_pago ? ' - ' + medioPagoLegible_(pagoActual.medio_pago) : '')));
+    cajaImporte.appendChild(textoImporte);
+    cajaImporte.appendChild(crearElementoPdf_('strong', null,
+      monedaPresupuesto_(importe)));
+    documento.appendChild(cajaImporte);
+
+    const datos = crearElementoPdf_('div', 'pdf-datos');
+    agregarDatoPdf_(datos, 'Remito', remito.remito_id);
+    agregarDatoPdf_(datos, 'Fecha del remito', fechaCorta(remito.fecha));
+    agregarDatoPdf_(datos, 'Fecha de pago', fechaCorta(fechaPago));
+    agregarDatoPdf_(datos, 'Medio de pago', medioPagoLegible_(pagoActual.medio_pago));
+    agregarDatoPdf_(datos, 'Concepto', descripcion);
+    agregarDatoPdf_(datos, 'Comprobante', numeroPago);
+    documento.appendChild(datos);
+
+    const seccion = crearElementoPdf_('section', 'pdf-seccion');
+    seccion.appendChild(crearElementoPdf_('h2', null, 'Resumen del remito'));
+    const resumen = crearElementoPdf_('div', 'pdf-recibo-resumen');
+    [
+      { etiqueta: 'Total del remito', valor: Number(remito.total) || 0, clase: '' },
+      { etiqueta: 'Pagado acumulado', valor: pagado, clase: '' },
+      {
+        etiqueta: 'Saldo pendiente',
+        valor: saldo,
+        clase: saldo > 0 ? 'pendiente' : 'ok'
+      }
+    ].forEach(function (dato) {
+      const bloque = crearElementoPdf_('div',
+        'pdf-recibo-resumen-item ' + (dato.clase || ''));
+      bloque.appendChild(crearElementoPdf_('span', null, dato.etiqueta));
+      bloque.appendChild(crearElementoPdf_('strong', null,
+        monedaPresupuesto_(dato.valor)));
+      resumen.appendChild(bloque);
+    });
+    seccion.appendChild(resumen);
+    documento.appendChild(seccion);
+
+    documento.appendChild(crearElementoPdf_('p', 'pdf-nota',
+      'Recibo interno de pago. No reemplaza factura.'));
+
+    documento.appendChild(crearPiePdf_(numeroPago || remito.remito_id || 'Recibo'));
+
+    prepararPdfBarra_(esProveedor ? 'Comprobante de pago' : 'Recibo de pago',
+      'Toca "Imprimir / Guardar PDF" para entregar el comprobante.');
+
+    const overlay = $('presupuesto-pdf');
+    overlay.classList.remove('oculto');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('pdf-abierto');
+    $('btn-presupuesto-pdf-imprimir').focus();
+  }
+
   async function abrirFormularioPresupuesto(presupuesto) {
     const edicion = !!(presupuesto && presupuesto.presupuesto_id);
     const hoy = fechaISO(new Date());
@@ -6115,6 +6214,8 @@
     const remito = remitoPagoSeleccionado_();
     const importe = parseImporte_($('pago-remito-importe').value);
     const fecha = $('pago-remito-fecha').value || fechaISO(new Date());
+    const medioPago = $('pago-remito-medio').value;
+    const descripcion = $('pago-remito-descripcion').value.trim();
     const mensaje = $('pago-remito-mensaje');
 
     if (!$('pago-remito-fecha').value) $('pago-remito-fecha').value = fecha;
@@ -6156,8 +6257,8 @@
         remito_id: remito.remito_id,
         importe: importe,
         fecha: fecha,
-        medio_pago: $('pago-remito-medio').value,
-        descripcion: $('pago-remito-descripcion').value.trim(),
+        medio_pago: medioPago,
+        descripcion: descripcion,
         idempotencia: estado.pagoRemitoIdempotencia
       });
       estado.pagoRemitoIdempotencia = '';
@@ -6176,6 +6277,15 @@
       $('economia-mensaje').classList.add('ok');
       mensaje.textContent = textoExito;
       mensaje.classList.add('ok');
+
+      const pagoRespuesta = (detalle && detalle.pago) || {};
+      abrirReciboRemitoPagoPdf_(detalle, {
+        movimiento_id: pagoRespuesta.movimiento_id || '',
+        fecha: pagoRespuesta.fecha || fecha,
+        medio_pago: pagoRespuesta.medio_pago || medioPago,
+        importe: Number(pagoRespuesta.importe) || importe,
+        descripcion: pagoRespuesta.descripcion || descripcion
+      });
     } catch (error) {
       mensaje.classList.remove('ok');
       if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') {
