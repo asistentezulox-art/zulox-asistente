@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.3';
+  const VERSION = '1.4.0';
   const CLAVE_API = 'zulox.api';
   const CLAVE_TOKEN = 'zulox.token';
   const CLAVE_USUARIO = 'zulox.usuario';
@@ -102,6 +102,8 @@
     economiaCargando: false,
     economiaSolicitud: 0,
     cobroIdempotencia: '',
+    pagoRemitoIdempotencia: '',
+    remitosPendientes: [],
     proveedoresFormulario: [],
     proveedoresFormularioCargados: false,
     remitosTipo: 'TODOS',
@@ -239,6 +241,13 @@
       $(id).addEventListener('input', function () { estado.cobroIdempotencia = ''; });
       $(id).addEventListener('change', function () { estado.cobroIdempotencia = ''; });
     });
+    $('form-pago-remito').addEventListener('submit', registrarPagoRemitoEconomia_);
+    ['pago-remito', 'pago-remito-importe', 'pago-remito-fecha',
+      'pago-remito-medio', 'pago-remito-descripcion'].forEach(function (id) {
+      $(id).addEventListener('input', function () { estado.pagoRemitoIdempotencia = ''; });
+      $(id).addEventListener('change', function () { estado.pagoRemitoIdempotencia = ''; });
+    });
+    $('pago-remito').addEventListener('change', actualizarResumenPagoRemito_);
     $('form-buscar-trabajo').addEventListener('submit', buscarTrabajos);
     $('form-trabajo').addEventListener('submit', guardarTrabajo);
     $('btn-trabajo-cancelar').addEventListener('click', cerrarFormularioTrabajo);
@@ -5678,6 +5687,7 @@
     renderizarRemitosEconomia_((datos && datos.remitos) || null);
     renderizarMovimientosEconomia_((datos && datos.movimientos) || []);
     poblarTrabajosCobro_(trabajos);
+    poblarRemitosPago_((datos && datos.remitos_pendientes) || []);
   }
 
   function renderizarTotalesEconomia_(totales) {
@@ -6020,6 +6030,163 @@
     } finally {
       boton.disabled = false;
       boton.textContent = 'Registrar cobro';
+    }
+  }
+
+  function remitoPagoSeleccionado_() {
+    const id = $('pago-remito').value;
+    return (estado.remitosPendientes || []).filter(function (remito) {
+      return remito.remito_id === id;
+    })[0] || null;
+  }
+
+  function poblarRemitosPago_(remitos) {
+    const select = $('pago-remito');
+    const anterior = select.value;
+    estado.remitosPendientes = remitos || [];
+
+    select.innerHTML = '';
+    if (!estado.remitosPendientes.length) {
+      const opcion = document.createElement('option');
+      opcion.value = '';
+      opcion.textContent = 'Sin remitos con saldo pendiente';
+      select.appendChild(opcion);
+      select.disabled = true;
+      actualizarResumenPagoRemito_();
+      return;
+    }
+
+    select.disabled = false;
+    const inicial = document.createElement('option');
+    inicial.value = '';
+    inicial.textContent = 'Elegí un remito';
+    select.appendChild(inicial);
+
+    estado.remitosPendientes.forEach(function (remito) {
+      const opcion = document.createElement('option');
+      opcion.value = remito.remito_id;
+      opcion.textContent = remito.remito_id +
+        ' · ' + (remito.entidad_nombre || 'Sin entidad') +
+        ' · Saldo ' + monedaPresupuesto_(remito.saldo) +
+        (remito.pago_parcial ? ' · Parcial' : '');
+      select.appendChild(opcion);
+    });
+
+    if (anterior && estado.remitosPendientes.some(function (remito) {
+      return remito.remito_id === anterior;
+    })) {
+      select.value = anterior;
+    }
+    actualizarResumenPagoRemito_();
+  }
+
+  function actualizarResumenPagoRemito_() {
+    const remito = remitoPagoSeleccionado_();
+    const resumen = $('pago-remito-resumen');
+    const boton = $('btn-pago-remito-guardar');
+    if (!remito) {
+      resumen.textContent = '';
+      boton.textContent = 'Registrar pago';
+      return;
+    }
+
+    resumen.textContent = 'Total ' + monedaPresupuesto_(remito.total) +
+      ' · Pagado ' + monedaPresupuesto_(remito.pagado) +
+      ' · Saldo ' + monedaPresupuesto_(remito.saldo);
+    $('pago-remito-importe').value = Number(remito.saldo).toFixed(2);
+    if (!$('pago-remito-fecha').value) $('pago-remito-fecha').value = fechaISO(new Date());
+    boton.textContent = remito.tipo === 'RECEPCION_PROVEEDOR'
+      ? 'Registrar pago'
+      : 'Registrar cobro';
+  }
+
+  function prepararPagoRemitoEconomia_(remito) {
+    if (!remito || !remito.remito_id) return;
+    $('pago-remito').value = remito.remito_id;
+    actualizarResumenPagoRemito_();
+    $('pago-remito-mensaje').textContent = '';
+    estado.pagoRemitoIdempotencia = '';
+    $('form-pago-remito').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('pago-remito-importe').focus();
+  }
+
+  async function registrarPagoRemitoEconomia_(evento) {
+    evento.preventDefault();
+    const remito = remitoPagoSeleccionado_();
+    const importe = parseImporte_($('pago-remito-importe').value);
+    const fecha = $('pago-remito-fecha').value || fechaISO(new Date());
+    const mensaje = $('pago-remito-mensaje');
+
+    if (!$('pago-remito-fecha').value) $('pago-remito-fecha').value = fecha;
+    mensaje.classList.remove('ok');
+    mensaje.textContent = '';
+
+    if (!remito) {
+      mensaje.textContent = 'Elegí el remito que vas a cobrar o pagar.';
+      $('pago-remito').focus();
+      return;
+    }
+    if (!(importe > 0)) {
+      mensaje.textContent = 'El importe debe ser mayor a cero.';
+      $('pago-remito-importe').focus();
+      return;
+    }
+    if (importe > Number(remito.saldo) + 0.009) {
+      mensaje.textContent = 'El importe supera el saldo pendiente (' +
+        monedaPresupuesto_(remito.saldo) + ').';
+      $('pago-remito-importe').focus();
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      mensaje.textContent = 'Elegí una fecha válida.';
+      $('pago-remito-fecha').focus();
+      return;
+    }
+
+    const boton = $('btn-pago-remito-guardar');
+    const textoBoton = boton.textContent;
+    boton.disabled = true;
+    boton.textContent = 'Guardando…';
+    mensaje.textContent = 'Registrando pago…';
+    mensaje.classList.add('ok');
+    if (!estado.pagoRemitoIdempotencia) estado.pagoRemitoIdempotencia = nuevaClave();
+
+    try {
+      const detalle = await api('remito.pago.registrar', {
+        remito_id: remito.remito_id,
+        importe: importe,
+        fecha: fecha,
+        medio_pago: $('pago-remito-medio').value,
+        descripcion: $('pago-remito-descripcion').value.trim(),
+        idempotencia: estado.pagoRemitoIdempotencia
+      });
+      estado.pagoRemitoIdempotencia = '';
+      $('pago-remito-importe').value = '';
+      $('pago-remito-descripcion').value = '';
+      await cargarEconomia();
+
+      const actual = (detalle && detalle.remito) || {};
+      const saldo = Number(actual.saldo) || 0;
+      const textoExito = saldo > 0
+        ? 'Pago parcial registrado. Saldo ' + monedaPresupuesto_(saldo) + '.'
+        : (actual.tipo === 'RECEPCION_PROVEEDOR'
+          ? 'Remito pagado por completo.'
+          : 'Remito cobrado por completo.');
+      $('economia-mensaje').textContent = textoExito;
+      $('economia-mensaje').classList.add('ok');
+      mensaje.textContent = textoExito;
+      mensaje.classList.add('ok');
+    } catch (error) {
+      mensaje.classList.remove('ok');
+      if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') {
+        manejarError(error);
+        return;
+      }
+      mensaje.textContent = error.message;
+    } finally {
+      boton.disabled = false;
+      boton.textContent = textoBoton;
+      actualizarResumenPagoRemito_();
     }
   }
 
@@ -6686,7 +6853,8 @@
       id.textContent = remito.remito_id || 'Remito';
       const estado = document.createElement('span');
       estado.className = 'presupuesto-estado ' + estadoRemitoClase_(remito.estado);
-      estado.textContent = estadoRemitoLegible_(remito.estado);
+      estado.textContent = estadoRemitoLegible_(remito.estado) +
+        (remito.pago_parcial ? ' (parcial)' : '');
       superior.appendChild(id);
       superior.appendChild(estado);
 
@@ -6701,6 +6869,8 @@
       meta.textContent = [
         'Fecha ' + fechaCorta(remito.fecha),
         (remito.items_count || 0) + (remito.items_count === 1 ? ' item' : ' items'),
+        'Pagado ' + monedaPresupuesto_(remito.pagado),
+        'Saldo ' + monedaPresupuesto_(remito.saldo),
         remito.movimiento_id ? 'Mov. ' + remito.movimiento_id : 'Sin movimiento'
       ].join(' - ');
       const total = document.createElement('span');
@@ -7761,13 +7931,35 @@
       const meta = document.createElement('span');
       meta.className = 'economia-meta';
       meta.textContent = remitoTipoLegible_(remito.tipo) + ' - ' +
-        estadoRemitoLegible_(remito.estado) + ' - ' + fechaCorta(remito.fecha);
+        estadoRemitoLegible_(remito.estado) +
+        (remito.pago_parcial ? ' - Parcial' : '') +
+        ' - ' + fechaCorta(remito.fecha) +
+        ' - Pagado ' + monedaPresupuesto_(remito.pagado) +
+        ' - Saldo ' + monedaPresupuesto_(remito.saldo);
       const total = document.createElement('strong');
       total.className = 'economia-saldo';
-      total.textContent = monedaPresupuesto_(remito.total);
+      total.textContent = 'Total ' + monedaPresupuesto_(remito.total);
+
+      const acciones = document.createElement('div');
+      acciones.className = 'economia-acciones';
+      if (puedeEscribir() && Number(remito.saldo) > 0) {
+        const pagar = document.createElement('button');
+        pagar.type = 'button';
+        pagar.className = 'btn-secundario';
+        pagar.textContent = remito.tipo === 'RECEPCION_PROVEEDOR'
+          ? 'Pagar saldo'
+          : 'Cobrar saldo';
+        pagar.addEventListener('click', function (evento) {
+          evento.stopPropagation();
+          prepararPagoRemitoEconomia_(remito);
+        });
+        acciones.appendChild(pagar);
+      }
+
       tarjeta.appendChild(titulo);
       tarjeta.appendChild(meta);
       tarjeta.appendChild(total);
+      if (acciones.children.length) tarjeta.appendChild(acciones);
       tarjeta.addEventListener('click', function () { abrirFormularioRemito(remito); });
       lista.appendChild(tarjeta);
     });

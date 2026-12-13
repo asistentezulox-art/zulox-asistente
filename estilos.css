@@ -1850,13 +1850,16 @@ body.pdf-abierto {
   font-size: 0.82rem;
 }
 
-#form-cobro {
+#form-cobro,
+#form-pago-remito {
   flex-wrap: wrap;
   align-items: stretch;
 }
 
 #form-cobro input,
-#form-cobro select {
+#form-cobro select,
+#form-pago-remito input,
+#form-pago-remito select {
   flex: 1 1 150px;
   min-width: 0;
   padding: 11px 12px;
@@ -1869,9 +1872,17 @@ body.pdf-abierto {
 }
 
 #form-cobro input:focus,
-#form-cobro select:focus { border-color: var(--celeste); }
+#form-cobro select:focus,
+#form-pago-remito input:focus,
+#form-pago-remito select:focus { border-color: var(--celeste); }
 
-#form-cobro .btn-enviar {
+#form-pago-remito #pago-remito-resumen {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+#form-cobro .btn-enviar,
+#form-pago-remito .btn-enviar {
   width: auto;
   flex: 1 1 150px;
   padding: 0 14px;

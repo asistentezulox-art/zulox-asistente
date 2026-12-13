@@ -391,6 +391,33 @@
       </form>
       <p id="cobro-mensaje" class="mensaje-error" role="alert"></p>
 
+      <h2 class="economia-subtitulo">Cobrar o pagar un remito</h2>
+      <form id="form-pago-remito" class="formulario-manual" novalidate>
+        <label class="oculto" for="pago-remito">Remito pendiente</label>
+        <select id="pago-remito" required></select>
+        <p id="pago-remito-resumen" class="economia-meta"></p>
+        <label class="oculto" for="pago-remito-importe">Importe</label>
+        <input id="pago-remito-importe" type="text" inputmode="decimal"
+               autocomplete="off" placeholder="Importe" required>
+        <label class="oculto" for="pago-remito-fecha">Fecha</label>
+        <input id="pago-remito-fecha" type="date" required>
+        <label class="oculto" for="pago-remito-medio">Medio de pago</label>
+        <select id="pago-remito-medio">
+          <option value="EFECTIVO">Efectivo</option>
+          <option value="TRANSFERENCIA">Transferencia</option>
+          <option value="TARJETA">Tarjeta</option>
+          <option value="CHEQUE">Cheque</option>
+          <option value="OTRO">Otro</option>
+        </select>
+        <label class="oculto" for="pago-remito-descripcion">Descripción</label>
+        <input id="pago-remito-descripcion" type="text" maxlength="200"
+               autocomplete="off" placeholder="Descripción (opcional)">
+        <button id="btn-pago-remito-guardar" type="submit" class="btn-enviar">
+          Registrar pago
+        </button>
+      </form>
+      <p id="pago-remito-mensaje" class="mensaje-error" role="alert"></p>
+
       <h2 class="economia-subtitulo">Saldos por cliente</h2>
       <div id="economia-clientes" class="economia-lista" aria-live="polite"></div>
 
@@ -1108,7 +1135,7 @@
 
   <footer class="pie">
     <span>ZULOX_ASISTENTE</span>
-      <span id="version-pie">v1.3.3</span>
+      <span id="version-pie">v1.4.0</span>
   </footer>
 
   <script src="vendor/zxing/zxing-browser.min.js"></script>
