@@ -7405,10 +7405,23 @@
       : 'Marcar este remito como pagado?';
     if (!window.confirm(texto)) return;
     try {
-      await api('remito.estado', { remito_id: cab.remito_id, estado: nuevoEstado });
+      const detalle = await api('remito.estado', {
+        remito_id: cab.remito_id,
+        estado: nuevoEstado
+      });
       cerrarFormularioRemito();
       cargarRemitos();
       refrescarEconomiaSiVisible_();
+      if (detalle && detalle.remito) {
+        const pago = detalle.pago || {
+          movimiento_id: detalle.remito.movimiento_id || '',
+          fecha: fechaISO(new Date()),
+          medio_pago: '',
+          importe: Number(detalle.remito.total) || 0,
+          descripcion: 'Cierre de remito'
+        };
+        abrirReciboRemitoPagoPdf_(detalle, pago);
+      }
     } catch (error) {
       if (error.codigo === 'SESION_INVALIDA' || error.codigo === 'SESION_VENCIDA') manejarError(error);
       else $('remito-form-mensaje').textContent = error.message;
